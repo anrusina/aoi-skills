@@ -47,7 +47,7 @@ A typical path: install the plugin, start a new repository with the generic skil
 
 ### Invocation gating
 
-Three skills are gated with `disable-model-invocation: true`, so only a person typing the command starts them: `coding-master`, `managerial` and `setup-skills`. Each starts sessions, edits tickets, closes issues or writes many files, and no pipeline relays it. The rest load on their own when the task matches; the ones that push, post or merge guard themselves in their own steps (`pre-merge` runs only on an explicit OK, `review-pr` asks before posting, `fix-pr-findings` stops after triage).
+Three skills are gated with `disable-model-invocation: true`, so only a person typing the command starts them: `coding-master`, `managerial` and `setup-skills`. Each starts sessions, edits tickets, closes issues or writes many files, and no pipeline relays it. The rest load on their own when the task matches; the ones that push, post or merge guard themselves in their own steps (`pre-merge` runs only on an explicit OK, `review-pr` asks before posting, `fix-pr-findings` stops after triage, `doc-audit` reports unless asked to fix).
 
 ## How the skills find a project's facts
 
