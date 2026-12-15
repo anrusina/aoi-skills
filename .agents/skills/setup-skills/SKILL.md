@@ -317,6 +317,13 @@ skills are rerendered, so their skill-names rows name it as `/<skill>` only
 when it was kept, and the next `lock` no longer records it. Report each
 `retire` line too.
 
+**A skill merged into another.** Upstream folded `doc-audit-full` into
+`doc-audit`: its fixes are now `/doc-audit --fix`, and `/review-pr` runs the
+report. On a copy that still has `doc-audit-full`, its `ask-retire` (or
+`retire`) is expected: say it was merged into `doc-audit`, recommend delete,
+and carry any edits listed there into `doc-audit` by hand. When the profile
+lacks `doc-audit`, offer `add doc-audit`.
+
 A new upstream skill is offered (`add <skill>`), not added; a new upstream
 asset id is listed, not connected. With no upstream change, `update` still
 rewrites the facts blocks from the profile. If `.claude/skills` is a real

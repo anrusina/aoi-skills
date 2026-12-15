@@ -5,7 +5,7 @@
 # define IDs either as a table row (| GRID-001 | …) or as a line
 # (GRID-001: When …), each optionally marked [DEPRECATED <date>].
 #
-# Usage: spec-ids.sh [--wrap '<prefix>'] [--specs <dir>] <command> [<path>...]
+# Usage: spec-ids.sh [--wrap '<prefix>'] [-C <dir>] [--specs <dir>] <command> [<path>...]
 #   defined         every defined ID and its status: ID<TAB>active|deprecated
 #   dupes           IDs defined more than once (prints nothing when unique);
 #                   exits 3 if no ID is found at all, which means the files
@@ -18,6 +18,8 @@
 #   added <ref> [path...]
 #                   IDs tagged on lines added since <ref> (git diff <ref>...HEAD)
 #
+# -C runs in <dir> (another worktree, say) as if started there: --specs and
+# the paths are then relative to <dir>, and so are the file names printed.
 # --specs defaults to docs/specs (files EARS-*.md). Paths default to every
 # tracked file outside docs/, .agents/ and .claude/ that is not Markdown, so
 # a skill's or a doc's own @spec examples never count as tags.
@@ -29,6 +31,7 @@ specs=docs/specs
 while [ $# -gt 0 ]; do
   case "$1" in
     --wrap) [ $# -ge 2 ] || usage; read -r -a WRAP <<<"$2"; shift 2 ;;
+    -C) [ $# -ge 2 ] || usage; cd "$2" || exit 1; shift 2 ;;
     --specs) [ $# -ge 2 ] || usage; specs=$2; shift 2 ;;
     *) break ;;
   esac
