@@ -21,23 +21,43 @@
 #   rerender <profile> <skills> [<skill>...]
 #       rewrite only the facts block, description and allowed-tools of each
 #       installed SKILL.md (all installed skills when none is named), keeping
-#       every other line, so profile edits and add/remove reach them
+#       every other line, so profile edits and add/remove reach them; a
+#       skill <skills> no longer has is skipped
 #   lock <profile> <skills> <commit>
 #       write .agents/skills-lock.json: source, ref and commit from the
 #       profile and <commit>, and for every file render would write from
 #       <skills> (the upstream tree at <commit>) the git hash of that render,
 #       never of the file on disk, so an edit stays an edit and a file the
-#       project added stays unrecorded
+#       project added stays unrecorded. A pending ask-retire (a profile
+#       skill, not kept, that <skills> no longer has) keeps its existing
+#       entries until retire settles it
 #   plan <profile> <clone> <old> <new>
 #       print one "<action> <path>" line per file an update touches, where
 #       action is new, write, rerender, keep, merge, delete, ask-delete,
 #       ask-new (a new upstream file whose path the project already uses)
-#       or gone (installed once, deleted by the project since)
+#       or gone (installed once, deleted by the project since). First, one
+#       line per retired skill: a skill the lock records (so /setup-skills
+#       installed it) or the profile lists, that <new> no longer has, and
+#       that is not kept. "ask-retire .agents/skills/<skill>" when files of
+#       its folder are still here; "retire .agents/skills/<skill>" when none
+#       are. A retired skill's files get no line of their own.
 #   update <profile> <clone> <old> <new>
-#       apply the plan: new, write, rerender, delete and clean merges are
-#       written; merge conflicts, ask-delete and ask-new are left untouched
-#       and listed with the files to compare. Writes the lock only when
-#       nothing is left to decide; otherwise run lock after deciding.
+#       apply the plan: a skill on a retire line is taken out of the
+#       profile's skills first, so no skill names it; new, write, rerender, delete and clean
+#       merges are written; merge conflicts, ask-delete, ask-new and
+#       ask-retire (with the files the project edited or added there) are
+#       left untouched and listed. An ask-retire skill stays in the
+#       profile's skills until retire settles it, so a lock run before that
+#       leaves the question for the next update. Writes the lock only when
+#       nothing is left to decide; otherwise settle each ask-retire, then
+#       run lock.
+#   retire <profile> <skills> <skill> delete|keep
+#       settle an ask-retire: delete removes .agents/skills/<skill>/ and a
+#       .claude/skills/<skill> link of the form install writes; keep moves
+#       the skill to the profile's kept, as the project's own skill. Either
+#       way it leaves the profile's skills, and the other installed skills
+#       are rerendered from <skills> (the upstream tree at <new>). Run lock
+#       afterwards; the lock then no longer records the skill.
 #   assets <profile> <skills>
 #       after the profile's assets changed: copy in connected asset files
 #       that are missing, remove unconnected ones (an edited one is listed,
@@ -122,6 +142,41 @@ pget() {
       }
       emit(unquote(val)); exit
     }' "$1"
+}
+
+# profile_list <profile> <key> add|drop <name>: add <name> to, or drop it
+# from, a top-level list of the profile (inline [a, b] or block "- item"
+# form; add writes "<key>: [<name>]" when the key is missing), and leave the
+# rest of the file as it is.
+profile_list() {
+  local out
+  out=$(mktemp)
+  awk -v key="$2" -v op="$3" -v name="$4" '
+    function trim(v) { sub(/^[ \t]+/, "", v); sub(/[ \t]+$/, "", v); return v }
+    function unquote(v) { if (v ~ /^".*"$/ || v ~ /^\047.*\047$/) v = substr(v, 2, length(v) - 2); return v }
+    function endlist() { if (op == "add" && !found) print ind "- " name; inlist = 0 }
+    NR == 1 && $0 == "---" { fm = 1; print; next }
+    fm && inlist && /^[ \t]+- / {
+      match($0, /^[ \t]+/); ind = substr($0, 1, RLENGTH)
+      if (unquote(trim(substr(trim($0), 3))) == name) { found = 1; if (op == "drop") next }
+      print; next
+    }
+    fm && inlist && trim($0) != "" { endlist() }
+    fm && $0 == "---" { if (op == "add" && !seen) print key ": [" name "]"; fm = 0; print; next }
+    fm && index($0, key ":") == 1 && trim(substr($0, length(key) + 2)) == "" { seen = 1; inlist = 1; ind = "  "; print; next }
+    fm && index($0, key ":") == 1 && trim(substr($0, length(key) + 2)) ~ /^\[.*\]$/ {
+      seen = 1; v = trim(substr($0, length(key) + 2)); v = substr(v, 2, length(v) - 2)
+      n = split(v, a, ","); out = ""
+      for (i = 1; i <= n; i++) {
+        item = trim(a[i]); if (item == "") continue
+        if (unquote(item) == name) { found = 1; if (op == "drop") continue }
+        out = out (out == "" ? "" : ", ") item
+      }
+      if (op == "add" && !found) out = out (out == "" ? "" : ", ") name
+      print key ": [" out "]"; next
+    }
+    { print }' "$1" > "$out"
+  cat "$out" > "$1"; rm -f "$out"
 }
 
 has_line() { case $'\n'"$1"$'\n' in *$'\n'"$2"$'\n'*) return 0 ;; esac; return 1; }
@@ -342,21 +397,33 @@ lock_files() { [ -f "$LOCK" ] && sed -n 's/^    "\(.*\)": "\([0-9a-f]*\)",\{0,1\
 lock_hash() { lock_files | awk -v p="$1" '$1 == p { print $2 }'; }
 
 write_lock() {
-  local profile=$1 skills=$2 commit=$3 source ref first=1 s rel h
+  local profile=$1 skills=$2 commit=$3 source ref first=1 s rel h kept pending=
   source=$(pget "$profile" source); ref=$(pget "$profile" ref)
   [ -d "$skills" ] || die "no upstream skills folder $skills"
+  # A pending ask-retire (a profile skill, not kept, that <skills> no longer
+  # has) keeps its entries until retire settles it, so its edited and added
+  # files can still be told apart. Read them before the lock is rewritten.
+  kept=$(pget "$profile" kept)
+  for s in $(skills_of "$profile"); do
+    if ! has_line "$kept" "$s" && [ ! -f "$skills/$s/SKILL.md" ]; then
+      pending="$pending$(lock_files | awk -v d="$DEST/$s/" 'index($1, d) == 1 { printf "%s\t%s\n", $1, $2 }')"$'\n'
+    fi
+  done
   {
     echo "{"
     echo "  \"source\": \"${source:-anrusina/aoi-skills}\","
     echo "  \"ref\": \"${ref}\","
     echo "  \"commit\": \"$commit\","
     echo "  \"files\": {"
-    for s in $(installed_dirs "$profile" "$skills"); do
-      wanted "$profile" "$skills/$s" | while IFS= read -r rel; do
-        h=$(render_file "$profile" "$s" "$skills/$s/$rel" "$rel" "$skills/$s" | run git hash-object --stdin)
-        printf '%s\t%s\n' "$DEST/$s/$rel" "$h"
+    {
+      for s in $(installed_dirs "$profile" "$skills"); do
+        wanted "$profile" "$skills/$s" | while IFS= read -r rel; do
+          h=$(render_file "$profile" "$s" "$skills/$s/$rel" "$rel" "$skills/$s" | run git hash-object --stdin)
+          printf '%s\t%s\n' "$DEST/$s/$rel" "$h"
+        done
       done
-    done | sort | while IFS="$(printf '\t')" read -r rel h; do
+      printf '%s' "$pending" | grep -v '^$' || true
+    } | sort | while IFS="$(printf '\t')" read -r rel h; do
       [ $first -eq 1 ] || printf ',\n'
       printf '    "%s": "%s"' "$rel" "$h"
       first=0
@@ -369,10 +436,18 @@ write_lock() {
 # --- update --------------------------------------------------------------------
 
 plan() {
-  local profile=$1 clone=$2 old=$3 new=$4 kept tmp s rel p h ours_h
+  local profile=$1 clone=$2 old=$3 new=$4 kept retired tmp s rel p h ours_h
   kept=$(pget "$profile" kept)
   tmp=$(mktemp -d)
   run git -C "$clone" worktree add -q --detach "$tmp/new" "$new" >/dev/null
+  retired=$(retired_skills "$profile" "$tmp/new/.agents/skills")
+  for s in $retired; do
+    if [ -d "$DEST/$s" ] && [ -n "$(find "$DEST/$s" -type f -print -quit)" ]; then
+      echo "ask-retire $DEST/$s"
+    else
+      echo "retire $DEST/$s"
+    fi
+  done
   {
     lock_files | awk '{ print $1 }'
     for s in $(installed_dirs "$profile" "$tmp/new/.agents/skills"); do
@@ -381,6 +456,7 @@ plan() {
   } | sort -u | while IFS= read -r p; do
     s=$(printf '%s' "$p" | cut -d/ -f3)
     has_line "$kept" "$s" && continue
+    has_line "$retired" "$s" && continue
     rel=${p#"$DEST/$s/"}
     h=$(lock_hash "$p")
     in_new=; [ -f "$tmp/new/$p" ] && has_line "$(wanted "$profile" "$tmp/new/.agents/skills/$s")" "$rel" && in_new=1
@@ -405,6 +481,65 @@ plan() {
   rm -rf "$tmp"
 }
 
+# retired_skills <profile> <skills>: the skills /setup-skills installed (the
+# lock records files of them) or the profile lists, that <skills> (the new
+# upstream tree) no longer has; never _shared or a kept skill. A folder the
+# project added has no lock entry and is never one.
+retired_skills() {
+  local kept s
+  kept=$(pget "$1" kept)
+  { lock_files | awk '{ print $1 }' | cut -d/ -f3; skills_of "$1"; } | sort -u | while IFS= read -r s; do
+    if [ -n "$s" ] && [ "$s" != "$SHARED" ] && ! has_line "$kept" "$s" && [ ! -f "$2/$s/SKILL.md" ]; then
+      echo "$s"
+    fi
+  done
+}
+
+# retire_files <skill>: the files of a retired skill's folder that the
+# project edited (hash differs from the lock) or added (not in the lock).
+retire_files() {
+  local f h
+  [ -d "$DEST/$1" ] || return 0
+  find "$DEST/$1" -type f | sort | while IFS= read -r f; do
+    h=$(lock_hash "$f")
+    if [ -z "$h" ]; then echo "  added $f"
+    elif [ "$(run git hash-object "$f")" != "$h" ]; then echo "  edited $f"; fi
+  done
+}
+
+# unlink_skill <skill>: remove .claude/skills/<skill> only when it is a link
+# of the form install writes, ../../.agents/skills/<skill>, and no longer
+# resolves; a link the project made is never touched.
+unlink_skill() {
+  local l=".claude/skills/$1"
+  if [ -L "$l" ] && [ ! -e "$l" ] && [ "$(readlink "$l")" = "../../$DEST/$1" ]; then
+    rm -f "$l"; echo "unlink $l"
+  fi
+}
+
+# retire_skill <profile> <skills> <skill> delete|keep: settle an ask-retire.
+retire_skill() {
+  local profile=$1 skills=$2 skill=$3 choice=$4 s
+  [ ! -f "$skills/$skill/SKILL.md" ] || die "$skill is still upstream in $skills: use remove, not retire"
+  case "$choice" in
+    delete)
+      rm -rf "${DEST:?}/$skill"
+      unlink_skill "$skill"
+      profile_list "$profile" skills drop "$skill"
+      echo "removed $DEST/$skill/" ;;
+    keep)
+      profile_list "$profile" skills drop "$skill"
+      profile_list "$profile" kept add "$skill"
+      echo "kept $skill: the project's own skill from now on (the profile's kept)" ;;
+    *) usage ;;
+  esac
+  for s in $(skills_of "$profile"); do
+    if [ -d "$DEST/$s" ] && [ -f "$skills/$s/SKILL.md" ]; then
+      rerender_one "$profile" "$s" "$skills/$s/SKILL.md"; echo "rerender $DEST/$s/SKILL.md"
+    fi
+  done
+}
+
 update() {
   local profile=$1 clone=$2 old=$3 new=$4 tmp action p s rel left=0 conflicts
   tmp=$(mktemp -d); conflicts=$(mktemp -d "${TMPDIR:-/tmp}/setup-skills-conflicts-XXXXXX")
@@ -414,6 +549,15 @@ update() {
   while read -r action p; do
     s=$(printf '%s' "$p" | cut -d/ -f3); rel=${p#"$DEST/$s/"}
     case "$action" in
+      retire)
+        profile_list "$profile" skills drop "$s"
+        [ ! -d "$DEST/$s" ] || find "$DEST/$s" -depth -type d -empty -delete
+        unlink_skill "$s"
+        echo "retire $s: no longer upstream and none of its files are left here; taken out of the profile, and the lock drops it" ;;
+      ask-retire)
+        echo "ask-retire $s: no longer upstream; it stays in the profile's skills until settled. Delete (the default) or keep it: setup.sh retire $profile $tmp/new/.agents/skills $s delete|keep"
+        retire_files "$s"
+        left=1 ;;
       new|write)
         mkdir -p "$(dirname "$p")"
         render_file "$profile" "$s" "$tmp/new/$p" "$rel" "$tmp/new/.agents/skills/$s" > "$p"
@@ -450,7 +594,11 @@ update() {
     run git -C "$clone" worktree remove --force "$tmp/new"
     rm -rf "$tmp" "$conflicts"
   else
-    echo "decisions left: write each chosen file, then run: setup.sh lock $profile $tmp/new/.agents/skills $new"
+    if grep -q '^ask-retire ' "$tmp/plan"; then
+      echo "decisions left: settle each ask-retire with setup.sh retire $profile $tmp/new/.agents/skills <skill> delete|keep, write each chosen file, then run: setup.sh lock $profile $tmp/new/.agents/skills $new"
+    else
+      echo "decisions left: write each chosen file, then run: setup.sh lock $profile $tmp/new/.agents/skills $new"
+    fi
     echo "upstream trees kept for comparing: old=$tmp/old new=$tmp/new"
   fi
 }
@@ -494,10 +642,13 @@ case "$cmd" in
     profile=$1 skills=$2; shift 2
     [ $# -gt 0 ] || set -- $(skills_of "$profile")
     for s in "$@"; do
-      [ -d "$DEST/$s" ] || continue
+      # a skill upstream no longer has (an ask-retire not yet settled) has
+      # nothing to render from
+      [ -d "$DEST/$s" ] && [ -f "$skills/$s/SKILL.md" ] || continue
       rerender_one "$profile" "$s" "$skills/$s/SKILL.md"; echo "rerender $DEST/$s/SKILL.md"
     done ;;
   lock) [ $# -eq 3 ] || usage; write_lock "$@" ;;
+  retire) [ $# -eq 4 ] || usage; retire_skill "$@" ;;
   plan) [ $# -eq 4 ] || usage; plan "$@" ;;
   update) [ $# -eq 4 ] || usage; update "$@" ;;
   assets) [ $# -eq 2 ] || usage; assets "$@" ;;

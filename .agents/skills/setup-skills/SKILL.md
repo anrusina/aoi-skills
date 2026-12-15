@@ -161,7 +161,7 @@ Show one proposal and ask for one answer:
    the developer can add or drop one.
 3. **Skills**: the list to install. Name anything worth dropping: the
    coordinator roles (`coding-master`, `managerial`) need the Claude desktop
-   app; `feedback-review` assumes a feedback inbox.
+   app.
 4. **Kind of copy**: managed (recommended when the project wants upstream
    updates) or detached.
 5. **Conflicts**: each upstream skill whose name the project already uses
@@ -269,7 +269,16 @@ ${CLAUDE_SKILL_DIR}/scripts/setup.sh update .agents/skills-profile.md <tmp> <old
 
 It touches only the files the lock records and new upstream files of the
 profile's skills and connected ids, never a `kept` skill or a file the project
-added. Per file:
+added. First, per skill that upstream removed: one the lock records (so
+`/setup-skills` installed it) or the profile lists, and not `kept`. A folder
+the project added has no lock entry and is never retired.
+
+| Plan line | Meaning | Done by the script |
+|---|---|---|
+| `ask-retire` | removed upstream; files of its folder are still here | left as is, folder and profile entry alike, with the files the project edited or added there listed; it stays in the profile's `skills`, and keeps its lock entries, until `retire` settles it, so a `lock` run first leaves the question, and the edited and added files, for the next `update`; ask: delete (the default) or keep |
+| `retire` | removed upstream; none of its files are left here | taken out of the profile's `skills`; its empty folder and a `.claude/skills/<skill>` link of the form install writes are removed; the lock drops it |
+
+Then per file (a retired skill's files get no line of their own):
 
 | Plan line | Meaning | Done by the script |
 |---|---|---|
@@ -289,6 +298,25 @@ whose SKILL.md they resolved (a conflict keeps the old facts block), then run
 the `lock` command the script printed last (it writes the lock itself only
 when nothing is left to decide).
 
+For each `ask-retire`, tell the developer that upstream no longer ships the
+skill, name the files the project edited or added there and each installed
+skill that still calls it, and ask: delete it (the default) or keep it as the
+project's own skill. Settle it before running `lock`, with the clone at
+`<new>`:
+
+```bash
+${CLAUDE_SKILL_DIR}/scripts/setup.sh retire .agents/skills-profile.md <tmp>/.agents/skills <skill> delete
+${CLAUDE_SKILL_DIR}/scripts/setup.sh retire .agents/skills-profile.md <tmp>/.agents/skills <skill> keep
+```
+
+`delete` removes `.agents/skills/<skill>/` and a `.claude/skills/<skill>` link
+of the form install writes, never a link the project made. `keep` moves the
+skill to the profile's `kept`, so `update` leaves it alone from then on.
+Either way the skill leaves the profile's `skills` and the other installed
+skills are rerendered, so their skill-names rows name it as `/<skill>` only
+when it was kept, and the next `lock` no longer records it. Report each
+`retire` line too.
+
 A new upstream skill is offered (`add <skill>`), not added; a new upstream
 asset id is listed, not connected. With no upstream change, `update` still
 rewrites the facts blocks from the profile. If `.claude/skills` is a real
@@ -298,8 +326,10 @@ folder without `_shared`, link it as install step 4.3 does.
 profile, print each upstream file with `setup.sh render-file` into a
 `mktemp -d` folder (never `render`, which replaces `.agents/skills/<skill>/`),
 and show `git diff --no-index <project skill> <rendered skill>` skill by
-skill, summarizing what upstream changed. Apply only what the developer
-picks, by editing the project's file; never overwrite it whole.
+skill, summarizing what upstream changed. Name each installed skill that
+upstream no longer has, and delete it only when the developer says so. Apply
+only what the developer picks, by editing the project's file; never
+overwrite it whole.
 
 ## connect, disconnect
 

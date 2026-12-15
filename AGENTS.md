@@ -177,11 +177,6 @@ project number (from the project URL).
 Which milestones are active delivery milestones and which are backlog (where
 deferred work goes).
 
-## Feedback (optional)
-
-The labels that mark user-feedback issues, and the milestone new feedback
-lands in, for `/feedback-review`.
-
 ---
 
 ## Code style
@@ -221,7 +216,6 @@ test('description', () { ... });
 | Write/update design docs | `/design-docs` |
 | Audit documentation | `/doc-audit` |
 | Full documentation pass | `/doc-audit-full` |
-| Triage feedback issues | `/feedback-review` |
 | Coordinate task and reviewer sessions | `/coding-master` |
 | Plan and manage a delivery phase | `/managerial` |
 
