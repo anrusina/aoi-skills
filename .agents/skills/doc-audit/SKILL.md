@@ -60,7 +60,7 @@ its rule from there.
 3. **LLD checks.** For each changed subsystem:
    - Does `docs/specs/LLD-<subsystem>.md` exist?
    - Does it still accurately describe the current data flow and component boundaries?
-   - Check it against the [design-doc rules](../_shared/design-doc-rules.md): rules 1, 2 and 3 always; rule 4 only when AGENTS.md defines telemetry signals for LLDs, and rule 5 only when it has error-handling rules for LLDs. A breach is **Broken**, except a missing `## Telemetry signals` section, which is **Missing**, and a UI question in Open Questions, which is a note.
+   - Check it against the [design-doc rules](../_shared/design-doc-rules.md): rules 1, 2 and 3 always, and rule 6 on its open-question numbers, read from the file's diff in `<range>`; rule 4 only when AGENTS.md defines telemetry signals for LLDs, and rule 5 only when it has error-handling rules for LLDs. A breach is **Broken**, except a missing `## Telemetry signals` section, which is **Missing**, and a UI question in Open Questions, which is a note.
    - Apply the *LLD checks* section of each loaded asset.
 
 4. **Check `docs/specs/HLD.md`:**
@@ -68,17 +68,21 @@ its rule from there.
    - Does the range introduce a new subsystem not yet covered in the HLD?
    - When the range changes the HLD: does it keep [design-doc rule 1](../_shared/design-doc-rules.md)? A breach is **Broken**.
 
-5. **Check Mermaid diagrams in `docs/` and `README.md`:**
+5. **EARS checks.** For each `docs/specs/EARS-<subsystem>.md` the range changes, check it against the [design-doc rules](../_shared/design-doc-rules.md):
+   - Rule 3: each `> Note:` says only what this subsystem does not do, and links where the reader should look. A Note that describes another subsystem, or whose claim the code no longer bears out (the subsystem now does what the Note says it does not), is **Broken**.
+   - Rule 6, from the file's diff (`git diff <range> -- <file>`): an ID whose definition the range removes instead of marking it `[DEPRECATED <date>]`, or an ID that now states a different requirement (another condition or action, not a rewording), is **Broken**.
+
+6. **Check Mermaid diagrams in `docs/` and `README.md`:**
    - Do node labels and edge targets match current class, function and module names in the code?
 
-6. **Check `README.md` and any setup or tooling guide beside it at the repository root:**
+7. **Check `README.md` and any setup or tooling guide beside it at the repository root:**
    - Do all listed commands still exist in the project?
 
-7. **Docs checks.** Apply the *Docs checks* section of each loaded asset to the changed files. With none loaded, skip this step.
+8. **Docs checks.** Apply the *Docs checks* section of each loaded asset to the changed files. With none loaded, skip this step.
 
-8. **Audit the changed skill files** (under `.agents/skills/`; skip this step when the range changed none) — load [../_shared/agentskills-best-practices.md](../_shared/agentskills-best-practices.md) and evaluate each changed `SKILL.md` against it, its stale-reference checks included. Report each as **Broken** or **Stale** in step 9, saying which category it is (bloat, scope, calibration, structure, frontmatter, stale).
+9. **Audit the changed skill files** (under `.agents/skills/`; skip this step when the range changed none) — load [../_shared/agentskills-best-practices.md](../_shared/agentskills-best-practices.md) and evaluate each changed `SKILL.md` against it, its stale-reference checks included. Report each as **Broken** or **Stale** in step 10, saying which category it is (bloat, scope, calibration, structure, frontmatter, stale).
 
-9. **Report gaps**, one line each, in this form, so a caller can turn each into a finding:
+10. **Report gaps**, one line each, in this form, so a caller can turn each into a finding:
    ```
    **<Broken|Stale|Missing>** `<file>:<line>` — <what is wrong> → <the fix>
    ```
@@ -106,8 +110,9 @@ Run the steps in order, each on the report's items in its scope.
 4. For each LLD with stale flow: update the affected sections only, leaving accurate prose alone.
 5. Only when AGENTS.md defines telemetry signals for LLDs: for each LLD that documents log events with product intelligence but has no `## Telemetry signals` section, add one in the rate-pair format — columns Signal, Level, Emitted when, Product intelligence, Pairs with; the denominator (happy-path) event first, then each failure signal naming it in "Pairs with". If `/design-docs` is available, follow its LLD template's *Telemetry signals* section instead. Fill rows from the subsystem's log calls; mark intent-dependent fields `[NEEDS HUMAN INPUT]`.
 6. For each HLD gap: add the missing subsystem entry or update the stale one. Describe what exists — do not invent architecture.
-7. For each LLD that breaks [design-doc rule 2](../_shared/design-doc-rules.md) (a pinned look-and-feel value): replace the value with the design-system token it stands for or a plain description, or remove it when the sentence carries no behaviour without it. If no token exists, do not invent one: list it as a gap.
-8. Apply the *Fix docs* section of each loaded asset.
+7. For each EARS breach step 5 reported: restore a removed ID with its old requirement, marked `[DEPRECATED <date>]`; give a reused ID's new requirement the next free ID in the namespace and restore the old one; cut a Note to this subsystem's absence and a link. A Note whose claim the code no longer bears out is listed as a gap: which side is right is the developer's call.
+8. For each LLD that breaks [design-doc rule 2](../_shared/design-doc-rules.md) (a pinned look-and-feel value): replace the value with the design-system token it stands for or a plain description, or remove it when the sentence carries no behaviour without it. If no token exists, do not invent one: list it as a gap.
+9. Apply the *Fix docs* section of each loaded asset.
 
 **Bootstrap path — code exists with no upstream docs.** When a changed subsystem has code but no HLD entry, LLD, or EARS specs, generate draft scaffolding:
 
@@ -159,13 +164,13 @@ On the public API in the changed source files:
 
 ### F4 — Mermaid diagrams
 
-For each diagram step 5 reported: update stale labels, add missing nodes, remove deleted ones, keeping the existing abstraction level. Use `flowchart LR` for data flows, `flowchart TD` for hierarchies, `sequenceDiagram` for call sequences.
+For each diagram step 6 reported: update stale labels, add missing nodes, remove deleted ones, keeping the existing abstraction level. Use `flowchart LR` for data flows, `flowchart TD` for hierarchies, `sequenceDiagram` for call sequences.
 
 ## --fix-skills
 
 ### F5 — skill files
 
-Load [../_shared/agentskills-best-practices.md](../_shared/agentskills-best-practices.md) before starting. Audit every `SKILL.md` in `.agents/skills/` against it, not only the range's, as step 8 does, then fix each, leaving every facts block (`<!-- facts:begin -->` … `<!-- facts:end -->`) untouched, since `/setup-skills` writes it:
+Load [../_shared/agentskills-best-practices.md](../_shared/agentskills-best-practices.md) before starting. Audit every `SKILL.md` in `.agents/skills/` against it, not only the range's, as step 9 does, then fix each, leaving every facts block (`<!-- facts:begin -->` … `<!-- facts:end -->`) untouched, since `/setup-skills` writes it:
 
 1. **Bloat** — cut any instruction the agent would not get wrong without it (general concepts, standard library behaviour).
 
@@ -181,7 +186,7 @@ Load [../_shared/agentskills-best-practices.md](../_shared/agentskills-best-prac
 
 ## conventions
 
-Load [../_shared/code-doc-conventions.md](../_shared/code-doc-conventions.md) when a finding concerns documentation style or a Mermaid diagram (step 5), and for F2 and F4 — it holds the documentation style, doc comment rules, anti-patterns, and Mermaid diagram conventions. For doc-comment syntax and an example, apply the *Code comments* section of the loaded stack asset.
+Load [../_shared/code-doc-conventions.md](../_shared/code-doc-conventions.md) when a finding concerns documentation style or a Mermaid diagram (step 6), and for F2 and F4 — it holds the documentation style, doc comment rules, anti-patterns, and Mermaid diagram conventions. For doc-comment syntax and an example, apply the *Code comments* section of the loaded stack asset.
 
 ## rules
 
