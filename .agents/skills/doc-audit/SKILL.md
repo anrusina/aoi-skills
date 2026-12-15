@@ -1,6 +1,6 @@
 ---
 name: doc-audit
-description: "Audit the documentation against a range of changes (by default the current branch since it left the default branch) and report what is broken, stale or missing: orphaned or deprecated @spec tags, specs with no tests, LLDs, HLD and Mermaid diagrams that no longer match the code, stale READMEs, and the skill files the range changed. Edits nothing unless --fix is given: then it also fixes spec tags, LLD and HLD sections, doc comments, READMEs and diagrams (--fix-skills: the skill files), and commits and opens a draft PR, unless it runs inside a larger task. /review-pr runs the report on every round. Use when asked whether the docs are still accurate, when the docs have drifted, or when part of the codebase needs its docs written. Not for checking the design docs against each other (/arrow-check) or new design work (/design-docs). Generic copy: if a project skill named `doc-audit` is also listed, use that one instead."
+description: "Audit the documentation against a range of changes (by default the current branch since it left the default branch; --all, the whole repository) and report what is broken, stale or missing: orphaned or deprecated @spec tags, specs with no tests, LLDs, HLD and Mermaid diagrams that no longer match the code, stale READMEs, and the skill files the range changed. Edits nothing unless --fix is given: then it also fixes spec tags, LLD and HLD sections, doc comments, READMEs and diagrams (--fix-skills: the skill files), and commits and opens a draft PR, unless it runs inside a larger task. /review-pr runs the report on every round. Use when asked whether the docs are still accurate, when the docs have drifted, or, with --all --fix, when the codebase needs its docs written. Not for checking the design docs against each other (/arrow-check) or new design work (/design-docs). Generic copy: if a project skill named `doc-audit` is also listed, use that one instead."
 allowed-tools:
   - Bash(${CLAUDE_SKILL_DIR}/../_shared/scripts/spec-ids.sh *)
 ---
@@ -33,12 +33,15 @@ its rule from there.
 | Argument | Meaning |
 |---|---|
 | *(none)* | Report on `origin/<base>...HEAD`: the changes since the current branch left the default branch. Edits nothing |
-| `<from>..<to>` or `<from>...<to>` | Report on that range only: with two dots, the commits after `<from>` up to and including `<to>`; with three, the changes on `<to>` since it left `<from>`. For the whole repository, `<from>..HEAD` with the empty tree's ID (`git hash-object -t tree /dev/null`) as `<from>` |
+| `<from>..<to>` or `<from>...<to>` | Report on that range only: with two dots, the commits after `<from>` up to and including `<to>`; with three, the changes on `<to>` since it left `<from>`. For the whole repository, use `--all` |
+| `--all` | Report on the whole repository: `<range>` is `<empty>..HEAD`, `<empty>` being the empty tree's ID (`git hash-object -t tree /dev/null`), so every tracked file counts as changed. Not with a range. With `--fix`, the fixes cover the whole repository too |
 | `--fix` | After the report, fix what it found: steps F1 to F4 below |
 | `--fix-skills` | After the report, fix the skill files: step F5 only (with `--fix`, both). Never part of a plain `--fix`: in a project copy `/setup-skills` manages the skill files, and an edit conflicts with its next update |
 | `--in <dir>` | Audit the checkout at `<dir>` (another worktree) instead of the current directory: run git as `git -C <dir>`, give `spec-ids.sh` `-C <dir>`, and read every file under `<dir>`. `/review-pr` passes its review worktree |
 
-`<range>` below is the given range, or `origin/<base>...HEAD` by default. A file, subsystem or skill is *changed* when `<range>` changes it; a subsystem is changed when the range changes its source, its tests, its LLD or its EARS file.
+`<range>` below is the given range, the whole repository with `--all`, or `origin/<base>...HEAD` by default. A file, subsystem or skill is *changed* when `<range>` changes it; a subsystem is changed when the range changes its source, its tests, its LLD or its EARS file.
+
+When the default range changes nothing (a plain run on the default branch, or a branch with no commits of its own), say so and suggest `--all` for a whole-repository pass, then stop.
 
 ## report
 
@@ -140,7 +143,7 @@ Run the steps in order, each on the report's items in its scope.
 
 ### F2 — doc comments
 
-On the public API in the changed source files:
+On the public API in the changed source files (every source file with `--all`):
 
 1. Load [../_shared/code-doc-conventions.md](../_shared/code-doc-conventions.md); take the syntax from the *Code comments* section of the loaded stack asset.
 2. Add or update doc comments only where the contract is non-obvious:
