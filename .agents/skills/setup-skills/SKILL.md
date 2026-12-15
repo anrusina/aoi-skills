@@ -322,7 +322,12 @@ when it was kept, and the next `lock` no longer records it. Report each
 report. On a copy that still has `doc-audit-full`, its `ask-retire` (or
 `retire`) is expected: say it was merged into `doc-audit`, recommend delete,
 and carry any edits listed there into `doc-audit` by hand. When the profile
-lacks `doc-audit`, offer `add doc-audit`.
+lacks `doc-audit`, offer `add doc-audit`. This skill never writes the
+project's `AGENTS.md`, so search it and `docs/dev/` for the old calls and
+name each line with its replacement for the developer to edit:
+`/doc-audit-full`, with or without `--fix-comments`, `--fix-docs`,
+`--fix-readme` or `--diagrams`, becomes `/doc-audit --fix`; `/doc-audit
+--review` becomes `/doc-audit`.
 
 A new upstream skill is offered (`add <skill>`), not added; a new upstream
 asset id is listed, not connected. With no upstream change, `update` still
