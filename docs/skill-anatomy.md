@@ -169,10 +169,10 @@ has one right answer.
 |---|---|---|
 | `_shared/scripts/review-threads.sh` | review-pr, fix-pr-findings, pre-merge | a PR's review threads, unresolved or all, one JSON object each |
 | `_shared/scripts/worktree.sh` | start-task, review-pr, pre-merge, coding-master | add, move and remove worktrees under the primary checkout's `.claude/worktrees/` |
-| `_shared/scripts/spec-ids.sh` | arrow-check, start-task, pre-merge, pr, doc-audit, doc-audit-full | defined EARS IDs (table or line form), duplicates, `@spec` tags, orphans, tags added on a branch |
+| `_shared/scripts/spec-ids.sh` | arrow-check, start-task, pre-merge, pr, doc-audit, review-pr (through doc-audit) | defined EARS IDs (table or line form), duplicates, `@spec` tags, orphans, tags added on a branch; `-C <dir>` runs it in another worktree |
 | `review-round.sh` | review-pr | resolve the PR and decide between a full and a follow-up round |
 | `rebuild.sh`, `ci-run.sh` | pre-merge | the docs-first rebuild, one or more concerns, with its content check (`scripts/test-rebuild.sh` at the repository root checks it); the CI-equivalent run |
-| `setup.sh` | setup-skills | render, lock, plan and apply an update, settle a skill upstream removed; `scripts/test-setup.sh` at the repository root renders a sample profile and checks the facts blocks and `allowed-tools`, and runs an update that retires a skill upstream removed, so run it after changing `setup.sh` |
+| `setup.sh` | setup-skills | render, lock, plan and apply an update, settle a skill upstream removed; `scripts/test-setup.sh` at the repository root renders a sample profile and checks the facts blocks and `allowed-tools`, and runs updates that retire a skill upstream removed (a throwaway one, and a skill this repository merged into another), so run it after changing `setup.sh` |
 
 ## Shared files
 
@@ -191,13 +191,13 @@ skill keeps its own copy of a shared script.
 | File | Used by | Holds |
 |---|---|---|
 | `review-replies.md` | review-pr, fix-pr-findings, pre-merge | the reply prefixes each matches on, and the reply and resolve commands |
-| `design-doc-rules.md` | arrow-check, design-docs, doc-audit, doc-audit-full, review-pr | the Arrow of Intent rules a design doc keeps |
+| `design-doc-rules.md` | arrow-check, design-docs, doc-audit | the Arrow of Intent rules a design doc keeps |
 | `git-conventions.md` | commit, start-task, pre-merge | branch names, the commit message format |
-| `agentskills-best-practices.md`, `code-doc-conventions.md` | doc-audit, doc-audit-full, review-pr | the skill-file and code-doc references |
+| `agentskills-best-practices.md`, `code-doc-conventions.md` | doc-audit | the skill-file and code-doc references |
 | `facts.md` | every skill with a facts block | the shared facts rows, how facts are worked out, how AGENTS.md sections are matched, how assets load |
 | `track-format.md` | managerial, coding-master | the track notation, its markers, and how a copied track is read |
 | `assets/stack/<id>.md` | start-task, review-pr, pre-merge | a stack's setup steps and what makes them stale (connected like any asset) |
-| `assets/code-comments/<id>.md` | doc-audit, doc-audit-full | a stack's code-comment syntax and an example (connected like any asset) |
+| `assets/code-comments/<id>.md` | doc-audit | a stack's code-comment syntax and an example (connected like any asset) |
 
 ## Assets
 
@@ -257,7 +257,7 @@ order:
    the triggers plainly.
 3. **What it isn't for**, naming the sibling to use instead, where a
    neighbour is easy to confuse with it (commit and commit-and-pr, review-pr
-   and fix-pr-findings and pre-merge, the three doc skills).
+   and fix-pr-findings and pre-merge, the doc skills).
 4. **The generic-copy sentence**: *"Generic copy: if a project skill named
    `<name>` is also listed, use that one instead."* It tells Claude which of
    two same-named listed skills to pick; `/setup-skills` removes it from

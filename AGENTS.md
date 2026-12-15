@@ -215,7 +215,7 @@ test('description', () { ... });
 | Validate design chain | `/arrow-check` |
 | Write/update design docs | `/design-docs` |
 | Audit documentation | `/doc-audit` |
-| Full documentation pass | `/doc-audit-full` |
+| Fix the documentation | `/doc-audit --fix` |
 | Coordinate task and reviewer sessions | `/coding-master` |
 | Plan and manage a delivery phase | `/managerial` |
 
