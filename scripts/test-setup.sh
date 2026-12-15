@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
-# Render checks for .agents/skills/setup-skills/scripts/setup.sh: renders a
-# few skills from this checkout with a sample profile into a temporary
-# project and checks the facts blocks and allowed-tools. Prints one line per
-# failed check and exits non-zero when any fails.
+# Checks for .agents/skills/setup-skills/scripts/setup.sh: renders a few
+# skills from this checkout with a sample profile into a temporary project
+# and checks the facts blocks and allowed-tools, then runs updates against
+# a throwaway upstream that removed a skill a managed copy installed. Prints
+# one line per failed check and exits non-zero when any fails.
 #
 # Usage: scripts/test-setup.sh   (from the repository's top level)
 set -euo pipefail
@@ -80,6 +81,121 @@ has "$pre" "  - Bash(make check)" "pre-merge: a make gate must stay bare"
 for f in "$commit" "$start" "$pre"; do
   hasnt "$f" "*shared*" "$f: a shared row was left unrendered"
 done
+
+# update retires a skill that /setup-skills installed and upstream removed.
+# A throwaway upstream: <old> has commit and old-skill, <new> drops old-skill.
+up="$proj/upstream"
+mkdir -p "$up/.agents/skills"
+cp -R "$skills/_shared" "$skills/commit" "$up/.agents/skills/"
+cp -R "$skills/commit" "$up/.agents/skills/old-skill"
+mkdir -p "$up/.agents/skills/old-skill/scripts"
+printf '#!/bin/sh\n' > "$up/.agents/skills/old-skill/scripts/old.sh"
+chmod +x "$up/.agents/skills/old-skill/scripts/old.sh"
+ug() { git -C "$up" -c user.name=test -c user.email=test@example.com -c commit.gpgsign=false "$@"; }
+ug init -q; ug add -A; ug commit -q -m old; old=$(ug rev-parse HEAD)
+ug rm -rq .agents/skills/old-skill; ug commit -q -m new; new=$(ug rev-parse HEAD)
+ug checkout -q "$old"
+ug worktree add -q --detach "$proj/upstream-new" "$new"
+newskills="$proj/upstream-new/.agents/skills"
+
+# install_case <name> <skills line(s) of the profile>: a managed copy of
+# commit and old-skill at <old>, with a link install writes, plus things the
+# project made itself: a link to a target not built yet, an empty
+# work-in-progress folder and a skill of its own, none in the lock.
+install_case() {
+  local dir="$proj/$1"
+  mkdir -p "$dir/.agents" "$dir/.claude/skills"
+  printf -- '---\nkind: managed\n%s\nfacts:\n  repo: acme/widgets\n  base: main\n  gates: [make check]\n---\n' "$2" > "$dir/.agents/skills-profile.md"
+  (
+    cd "$dir"
+    for s in commit old-skill; do "$setup" render .agents/skills-profile.md "$up/.agents/skills" "$s" >/dev/null; done
+    ln -s ../../.agents/skills/old-skill .claude/skills/old-skill
+    "$setup" lock .agents/skills-profile.md "$up/.agents/skills" "$old" >/dev/null
+    ln -s ../../tools/own-link .claude/skills/own-link
+    mkdir -p .agents/skills/draft-skill/assets .agents/skills/own-skill
+    echo "own" > .agents/skills/own-skill/SKILL.md
+  )
+}
+
+# own_intact <name> <output>: the project's own link, folder and skill are
+# untouched, and the output never names them.
+own_intact() {
+  local dir="$proj/$1"
+  [ -L "$dir/.claude/skills/own-link" ] || fail "$1: a link the project made was removed"
+  [ -d "$dir/.agents/skills/draft-skill/assets" ] || fail "$1: an empty folder the project made was removed"
+  [ -f "$dir/.agents/skills/own-skill/SKILL.md" ] || fail "$1: a skill the project added was touched"
+  if printf '%s\n' "$2" | grep -qE 'own-link|draft-skill|own-skill'; then fail "$1: the output names something the project made: $2"; fi
+}
+
+in_dir() { local d="$proj/$1"; shift; (cd "$d" && "$@" 2>&1); }
+
+# 1. Unedited, inline list: update asks; delete removes the folder and link.
+install_case delete 'skills: [commit, old-skill]'
+d="$proj/delete"
+out=$(in_dir delete "$setup" update .agents/skills-profile.md "$up" "$old" "$new") || fail "delete: update failed: $out"
+printf '%s\n' "$out" | grep -qF "ask-retire old-skill: no longer upstream" || fail "delete: update did not ask about old-skill"
+if printf '%s\n' "$out" | grep -qE '^  (edited|added) '; then fail "delete: an unedited skill listed edited or added files"; fi
+printf '%s\n' "$out" | grep -qF "decisions left: settle each ask-retire with setup.sh retire" || fail "delete: the closing line does not say to settle the ask-retire first"
+grep -qF "old-skill" "$d/.agents/skills-profile.md" || fail "delete: update dropped old-skill from the profile before it was settled"
+[ -f "$d/.agents/skills/old-skill/SKILL.md" ] || fail "delete: update deleted old-skill before the developer chose"
+out=$(in_dir delete "$setup" rerender .agents/skills-profile.md "$newskills") || fail "delete: rerender failed on a pending ask-retire: $out"
+out=$(in_dir delete "$setup" retire .agents/skills-profile.md "$newskills" old-skill delete) || fail "delete: retire failed: $out"
+if grep -qF "old-skill" "$d/.agents/skills-profile.md"; then fail "delete: old-skill is still in the profile"; fi
+if grep -qF "/old-skill" "$d/.agents/skills/commit/SKILL.md"; then fail "delete: commit's skill-names row still names /old-skill"; fi
+[ ! -e "$d/.agents/skills/old-skill" ] || fail "delete: the old-skill folder was left"
+[ ! -L "$d/.claude/skills/old-skill" ] || fail "delete: the link install wrote was left"
+printf '%s\n' "$out" | grep -qF "removed .agents/skills/old-skill/" || fail "delete: retire did not say it removed the folder"
+grep -qF "commit" "$d/.agents/skills-profile.md" || fail "delete: commit was dropped from the profile"
+in_dir delete "$setup" lock .agents/skills-profile.md "$newskills" "$new" >/dev/null
+if grep -qF "old-skill" "$d/.agents/skills-lock.json"; then fail "delete: the lock still lists old-skill"; fi
+out=$(in_dir delete "$setup" update .agents/skills-profile.md "$up" "$new" "$new") || fail "delete: the next update failed: $out"
+if printf '%s\n' "$out" | grep -qF "retire"; then fail "delete: the next update retired something again"; fi
+own_intact delete "$out"
+
+# 2. Edited and added files, quoted block list: keep makes it the project's.
+install_case keep "$(printf 'skills:\n  - commit\n  - "old-skill"')"
+d="$proj/keep"
+echo "project edit" >> "$d/.agents/skills/old-skill/SKILL.md"
+echo "notes" > "$d/.agents/skills/old-skill/notes.md"
+out=$(in_dir keep "$setup" update .agents/skills-profile.md "$up" "$old" "$new") || fail "keep: update failed: $out"
+printf '%s\n' "$out" | grep -qF "  edited .agents/skills/old-skill/SKILL.md" || fail "keep: the edited file was not listed"
+printf '%s\n' "$out" | grep -qF "  added .agents/skills/old-skill/notes.md" || fail "keep: the added file was not listed"
+[ -f "$d/.agents/skills/old-skill/scripts/old.sh" ] || fail "keep: update deleted a file before the developer chose"
+out=$(in_dir keep "$setup" retire .agents/skills-profile.md "$newskills" old-skill keep) || fail "keep: retire failed: $out"
+grep -qF 'kept: [old-skill]' "$d/.agents/skills-profile.md" || fail "keep: old-skill is not in the profile's kept"
+if grep -qF -- '- "old-skill"' "$d/.agents/skills-profile.md"; then fail "keep: old-skill is still in the profile's skills"; fi
+grep -qF "/old-skill" "$d/.agents/skills/commit/SKILL.md" || fail "keep: commit's skill-names row does not name the kept /old-skill"
+[ -f "$d/.agents/skills/old-skill/notes.md" ] && [ -L "$d/.claude/skills/old-skill" ] || fail "keep: the kept skill or its link was touched"
+in_dir keep "$setup" lock .agents/skills-profile.md "$newskills" "$new" >/dev/null
+if grep -qF "old-skill" "$d/.agents/skills-lock.json"; then fail "keep: the lock still lists old-skill"; fi
+out=$(in_dir keep "$setup" update .agents/skills-profile.md "$up" "$new" "$new") || fail "keep: the next update failed: $out"
+if printf '%s\n' "$out" | grep -qF "old-skill"; then fail "keep: the next update touched the kept skill: $out"; fi
+[ -f "$d/.agents/skills/old-skill/SKILL.md" ] || fail "keep: the kept skill was removed"
+own_intact keep "$out"
+
+# 3. lock runs before retire: the question stays open for the next update.
+install_case early 'skills: [commit, old-skill]'
+d="$proj/early"
+out=$(in_dir early "$setup" update .agents/skills-profile.md "$up" "$old" "$new") || fail "early: update failed: $out"
+in_dir early "$setup" lock .agents/skills-profile.md "$newskills" "$new" >/dev/null
+grep -qF ".agents/skills/old-skill/SKILL.md" "$d/.agents/skills-lock.json" || fail "early: the early lock dropped the pending skill's entries"
+out=$(in_dir early "$setup" update .agents/skills-profile.md "$up" "$new" "$new") || fail "early: the next update failed: $out"
+printf '%s\n' "$out" | grep -qF "ask-retire old-skill" || fail "early: after an early lock, the next update did not ask about old-skill again"
+if printf '%s\n' "$out" | grep -qE '^  (edited|added) '; then fail "early: an unedited skill listed edited or added files after an early lock: $out"; fi
+out=$(in_dir early "$setup" retire .agents/skills-profile.md "$newskills" old-skill delete) || fail "early: retire failed: $out"
+in_dir early "$setup" lock .agents/skills-profile.md "$newskills" "$new" >/dev/null
+if grep -qF "old-skill" "$d/.agents/skills-lock.json"; then fail "early: the lock still lists old-skill after it was settled"; fi
+own_intact early "$out"
+
+# 4. The project already deleted the skill: nothing to ask, the lock drops it.
+install_case gone 'skills: [commit, old-skill]'
+d="$proj/gone"
+rm -rf "$d/.agents/skills/old-skill" "$d/.claude/skills/old-skill"
+out=$(in_dir gone "$setup" update .agents/skills-profile.md "$up" "$old" "$new") || fail "gone: update failed: $out"
+printf '%s\n' "$out" | grep -qF "retire old-skill: no longer upstream and none of its files" || fail "gone: update did not say it retired old-skill"
+if printf '%s\n' "$out" | grep -qF "ask-retire"; then fail "gone: update asked about a skill already deleted"; fi
+if grep -qF "old-skill" "$d/.agents/skills-profile.md" "$d/.agents/skills-lock.json"; then fail "gone: old-skill is still in the profile or the lock"; fi
+own_intact gone "$out"
 
 if [ "$fails" -gt 0 ]; then echo "$fails check(s) failed"; exit 1; fi
 echo "test-setup: all checks passed"

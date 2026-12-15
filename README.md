@@ -14,7 +14,7 @@ A typical path: install the plugin, start a new repository with the generic skil
 
 ## What's included
 
-16 skills covering the development lifecycle:
+15 skills covering the development lifecycle:
 
 | Skill | Purpose |
 |---|---|
@@ -30,7 +30,6 @@ A typical path: install the plugin, start a new repository with the generic skil
 | `arrow-check` | Validate consistency across HLD, LLDs and EARS specs |
 | `doc-audit` | Quick documentation audit of the current branch — report only |
 | `doc-audit-full` | Full documentation pass: doc comments, guides, Mermaid diagrams, skill files |
-| `feedback-review` | Triage feedback issues: deduplicate, summarise, batch actions on confirmation |
 | `coding-master` | Coordinator role for the Claude desktop app: one task session per issue, a context-free reviewer per PR, the owner holds every merge |
 | `managerial` | Phase-manager role: plan a delivery phase, keep its tickets, tracks and progress doc true to GitHub, hand off |
 | `setup-skills` | Bring the skills into a project as its own copy, and keep that copy current (plugin only; never copied into a project) |
@@ -49,7 +48,7 @@ A typical path: install the plugin, start a new repository with the generic skil
 
 ### Invocation gating
 
-Four skills are gated with `disable-model-invocation: true`, so only a person typing the command starts them: `coding-master`, `managerial`, `feedback-review` and `setup-skills`. Each starts sessions, edits tickets, closes issues or writes many files, and no pipeline relays it. The rest load on their own when the task matches; the ones that push, post or merge guard themselves in their own steps (`pre-merge` runs only on an explicit OK, `review-pr` asks before posting, `fix-pr-findings` stops after triage).
+Three skills are gated with `disable-model-invocation: true`, so only a person typing the command starts them: `coding-master`, `managerial` and `setup-skills`. Each starts sessions, edits tickets, closes issues or writes many files, and no pipeline relays it. The rest load on their own when the task matches; the ones that push, post or merge guard themselves in their own steps (`pre-merge` runs only on an explicit OK, `review-pr` asks before posting, `fix-pr-findings` stops after triage).
 
 ## How the skills find a project's facts
 
@@ -63,7 +62,7 @@ Each skill has one **facts block**, a `## Project facts` section between `<!-- f
   | Tool wrapper, quality gates, write-mode formatter | `AGENTS.md`, the section that lists the build and test commands |
   | Worktree setup | `AGENTS.md` → *Worktree setup* |
   | Markdown that feeds the build | `AGENTS.md` → *Project structure* |
-  | Extra pre-merge checks, releases, project board, milestones, feedback inbox | the matching `AGENTS.md` section (optional) |
+  | Extra pre-merge checks, releases, project board, milestones | the matching `AGENTS.md` section (optional) |
   | Stack and field assets | manifest files at the repo root, and what `AGENTS.md` declares |
 
   Sections are matched by what they hold, not their exact title. When a required fact is missing, the skill asks once and tells you which `AGENTS.md` section to record it in.
@@ -150,7 +149,7 @@ Either way it writes `.agents/skills/`, links `.claude/skills` to it for Claude 
 ```
 /aoi-skills:setup-skills connect accessibility     # add an asset to every skill that has one
 /aoi-skills:setup-skills disconnect i18n
-/aoi-skills:setup-skills add feedback-review
+/aoi-skills:setup-skills add managerial
 /aoi-skills:setup-skills update --dry-run          # see what upstream changed, write nothing
 ```
 
