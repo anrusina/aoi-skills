@@ -248,7 +248,7 @@ those tests run rather than skip silently; record any skips in Verification.
    | An LLD or HLD describing a superseded flow (**Medium** when this PR's change made it stale); a stale Mermaid label; a missing `## Telemetry signals` section; a skill-file best-practice breach | **Low** |
    | An item the table does not name | **Broken** **Medium**; **Stale** and **Missing** **Low** |
 
-   Step 8's list does not change these. The item's file and line anchor the finding, its `→` fix becomes the Suggestion and the Prompt for AI, and a line outside the diff's hunks goes to *Outside the diff* (step 10). An item an open thread already covers is not re-raised (see *Not findings*).
+   Step 8's list does not change these. A **Note** line is not a finding: mention it in the summary if it matters to the reviewer. The item's file and line anchor the finding, its `→` fix becomes the Suggestion and the Prompt for AI, and a line outside the diff's hunks goes to *Outside the diff* (step 10). An item an open thread already covers is not re-raised (see *Not findings*).
 
    **Not findings.** Drop these before step 7:
    - Anything a gate (formatter, analyzer, linter, guard) reports — it belongs in Verification

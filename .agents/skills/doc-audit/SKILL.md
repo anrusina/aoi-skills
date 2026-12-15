@@ -93,6 +93,12 @@ When the default range changes nothing (a plain run on the default branch, or a 
    - **Stale** — out of date but not yet wrong (LLD describes superseded flow)
    - **Missing** — behaviour in code with no spec, LLD, or HLD coverage
 
+   List notes after the items, in their own form:
+   ```
+   **Note** `<file>:<line>` — <what>
+   ```
+   A note is not a gap: content marked `<!-- UI concern -->`, or a UI question in an LLD's Open Questions. A marked passage that states behaviour (what is shown, when) gets no note: step 3 checks it like any LLD text, and an inaccurate one is **Stale** or **Broken**.
+
    When an item matters more than its category says (a Quick Start command that no longer runs, a removed component other docs still point to), say why at the end of its line. Open the report with `<range>`; with nothing found, say so.
 
    > For cross-layer design consistency (HLD ↔ LLD ↔ EARS specs), run `/arrow-check`.
