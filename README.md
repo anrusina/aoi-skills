@@ -28,7 +28,7 @@ A typical path: install the plugin, start a new repository with the generic skil
 | `issue` | Create a GitHub issue that traces up the Arrow of Intent chain |
 | `design-docs` | Write and validate HLD, LLD and EARS specs |
 | `arrow-check` | Validate consistency across HLD, LLDs and EARS specs |
-| `doc-audit` | Documentation pass over the current branch or a commit range: audits, then repairs spec tags, design docs, doc comments, guides and Mermaid diagrams (`--fix-skills`: the skill files too) and opens a draft PR; `--dry-run` only reports, as `review-pr` runs it on every round |
+| `doc-audit` | Documentation audit of the current branch or a commit range — a report by default, run by `review-pr` on every round; `--fix` repairs spec tags, design docs, doc comments, guides and Mermaid diagrams, `--fix-skills` the skill files |
 | `coding-master` | Coordinator role for the Claude desktop app: one task session per issue, a context-free reviewer per PR, the owner holds every merge |
 | `managerial` | Phase-manager role: plan a delivery phase, keep its tickets, tracks and progress doc true to GitHub, hand off |
 | `setup-skills` | Bring the skills into a project as its own copy, and keep that copy current (plugin only; never copied into a project) |

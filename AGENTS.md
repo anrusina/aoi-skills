@@ -214,8 +214,8 @@ test('description', () { ... });
 | Create an issue | `/issue` |
 | Validate design chain | `/arrow-check` |
 | Write/update design docs | `/design-docs` |
-| Fix the documentation | `/doc-audit` |
-| Audit documentation (report only) | `/doc-audit --dry-run` |
+| Audit documentation | `/doc-audit` |
+| Fix the documentation | `/doc-audit --fix` |
 | Coordinate task and reviewer sessions | `/coding-master` |
 | Plan and manage a delivery phase | `/managerial` |
 
