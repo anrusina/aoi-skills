@@ -20,7 +20,7 @@ A typical path: install the plugin, start a new repository with the generic skil
 |---|---|
 | `start-task` | Pre-coding gate: fetch the issue, check the HLD → LLD → EARS chain, set up a worktree and branch |
 | `commit` | Stage the task's changes, run the quality gates, write the commit message, commit and push |
-| `commit-and-pr` | `/commit`, then `/pr` |
+| `commit-and-pr` | `/commit`, then `/pr` (`--draft`: the PR as a draft) |
 | `pr` | Open a pull request: title, labels, `Closes #N`, spec coverage, testing checklist |
 | `review-pr` | Code review in an isolated worktree, with severity-ranked findings and AI-ready fix prompts |
 | `fix-pr-findings` | Triage review findings, then fix the chosen ones with sub-agents, one after another |
