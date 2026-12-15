@@ -205,7 +205,7 @@ those tests run rather than skip silently; record any skips in Verification.
    - **Component catalog coverage** — only if `AGENTS.md` names a component catalog: screens and reusable components have entries covering their named states, taken from the LLD that documents UI states (`AGENTS.md` or the HLD says which). Pure business-logic LLDs define no UI states, so need no coverage.
    - **Test coverage** — missing edge cases, state transitions not covered, assertions that verify nothing
    - **Test tiers** — only if AGENTS.md's testing section defines tiers: each new test file's tier fits the project's guide for choosing one (a tier guard only checks one exists); a test raised above its file clears the higher bar; a file carries any extra tag `AGENTS.md` requires (e.g. on tests that read git-ignored fixtures). An existing file's tier lowered with no reason in the PR description is **Medium**; a tier that looks wrong for the guide is **Low**.
-   - **Documentation** — the `/doc-audit --dry-run` report (step 6e), where every documentation check is written. The checks only this skill makes are ticket conformance, Arrow of Intent and step 6c.
+   - **Documentation** — the `/doc-audit` report (step 6e), where every documentation check is written. The checks only this skill makes are ticket conformance, Arrow of Intent and step 6c.
 
    **6a. Deep lenses (`--deep` only).** Run these three as parallel sub-agents, each given the PR number, `<head-sha>`, the changed-file list and `<wt>`, and each returning candidate findings with file, line and the evidence behind them:
    - **History** — `git log` and `git blame` of the changed lines: does the change undo an earlier fix, reintroduce a reverted approach, or break an invariant a past commit message explains?
@@ -233,9 +233,9 @@ those tests run rather than skip silently; record any skips in Verification.
 
    **6d. Security review.** Run only when the project has a server, an API or authentication, or handles secrets or untrusted input from a network: `AGENTS.md` says so, or the changed code adds the first such piece. Otherwise, and on the documentation-only fast path, skip it and say so in the summary; on a follow-up round it covers the range only. Run Claude Code's built-in `/security-review` on the PR's changes in `<wt>`, as its own sub-agent in parallel with step 6 where the host allows (otherwise in this session); its candidates go through step 7 like any other. Where `/security-review` isn't available, record it as not run, with the reason. This is the starting point until the project has its own security checks.
 
-   **6e. Documentation audit.** Run on every round, the documentation-only fast path included, as a report only (`--dry-run`: the review never changes the PR's files):
+   **6e. Documentation audit.** Run on every round, the documentation-only fast path included, and report only:
    ```
-   /doc-audit --dry-run --in <wt> <range>
+   /doc-audit --in <wt> <range>
    ```
    `<range>` is `origin/<base>...<head-sha>` on a full review (the whole PR against its base) and `<last-sha>..<head-sha>` on a follow-up round, the same scope step 6b gives the other categories. It may run as its own sub-agent in parallel with step 6, given those arguments and returning the report as written.
 

@@ -1,11 +1,11 @@
 ---
 name: doc-audit
-description: "Bring the documentation back in line with a range of changes (by default the current branch since it left the default branch): audits for orphaned or deprecated @spec tags, specs with no tests, LLDs, HLD and Mermaid diagrams that no longer match the code, stale READMEs and the skill files the range changed, then fixes spec tags, LLD and HLD sections, doc comments, READMEs and diagrams (--fix-skills: the skill files too), and commits and opens a draft PR, unless it runs inside a larger task. --dry-run reports the items and edits nothing; /review-pr runs it that way on every round. Use when the docs have drifted, when part of the codebase needs its docs written, or, with --dry-run, when asked whether the docs are still accurate. Not for checking the design docs against each other (/arrow-check) or new design work (/design-docs). Generic copy: if a project skill named `doc-audit` is also listed, use that one instead."
+description: "Audit the documentation against a range of changes (by default the current branch since it left the default branch) and report what is broken, stale or missing: orphaned or deprecated @spec tags, specs with no tests, LLDs, HLD and Mermaid diagrams that no longer match the code, stale READMEs, and the skill files the range changed. Edits nothing unless --fix is given: then it also fixes spec tags, LLD and HLD sections, doc comments, READMEs and diagrams (--fix-skills: the skill files), and commits and opens a draft PR, unless it runs inside a larger task. /review-pr runs the report on every round. Use when asked whether the docs are still accurate, when the docs have drifted, or when part of the codebase needs its docs written. Not for checking the design docs against each other (/arrow-check) or new design work (/design-docs). Generic copy: if a project skill named `doc-audit` is also listed, use that one instead."
 allowed-tools:
   - Bash(${CLAUDE_SKILL_DIR}/../_shared/scripts/spec-ids.sh *)
 ---
 
-You audit docs for accuracy against the Arrow of Intent chain (HLD → LLDs → EARS specs → Tests → Code), report broken, stale and missing documentation, then repair what the report found. With `--dry-run` you stop at the report.
+You audit docs for accuracy against the Arrow of Intent chain (HLD → LLDs → EARS specs → Tests → Code) and report broken, stale and missing documentation. With `--fix` or `--fix-skills` you then repair what the report found.
 
 Read the project's `AGENTS.md` first. Where it states its own documentation or Arrow of Intent rules (project structure, LLD altitude, error handling, telemetry signals, spec format), they decide the checks and fixes below; these steps are the default where it says nothing. Find each section by what it holds, not its exact title.
 
@@ -32,10 +32,10 @@ its rule from there.
 
 | Argument | Meaning |
 |---|---|
-| *(none)* | Audit `origin/<base>...HEAD` (the changes since the current branch left the default branch), then fix what the report found: steps F1 to F4 below, then commit and open a draft PR |
-| `<from>..<to>` or `<from>...<to>` | Audit and fix that range only: with two dots, the commits after `<from>` up to and including `<to>`; with three, the changes on `<to>` since it left `<from>`. For the whole repository, `<from>..HEAD` with the empty tree's ID (`git hash-object -t tree /dev/null`) as `<from>` |
-| `--dry-run` | Report only: return the step 9 items and edit nothing, whatever else is passed. `/review-pr` runs it this way |
-| `--fix-skills` | Also fix the skill files: step F5, after F4. Never part of a plain run: in a project copy `/setup-skills` manages the skill files, and an edit conflicts with its next update |
+| *(none)* | Report on `origin/<base>...HEAD`: the changes since the current branch left the default branch. Edits nothing |
+| `<from>..<to>` or `<from>...<to>` | Report on that range only: with two dots, the commits after `<from>` up to and including `<to>`; with three, the changes on `<to>` since it left `<from>`. For the whole repository, `<from>..HEAD` with the empty tree's ID (`git hash-object -t tree /dev/null`) as `<from>` |
+| `--fix` | After the report, fix what it found: steps F1 to F4 below |
+| `--fix-skills` | After the report, fix the skill files: step F5 only (with `--fix`, both). Never part of a plain `--fix`: in a project copy `/setup-skills` manages the skill files, and an edit conflicts with its next update |
 | `--in <dir>` | Audit the checkout at `<dir>` (another worktree) instead of the current directory: run git as `git -C <dir>`, give `spec-ids.sh` `-C <dir>`, and read every file under `<dir>`. `/review-pr` passes its review worktree |
 
 `<range>` below is the given range, or `origin/<base>...HEAD` by default. A file, subsystem or skill is *changed* when `<range>` changes it; a subsystem is changed when the range changes its source, its tests, its LLD or its EARS file.
@@ -90,9 +90,9 @@ its rule from there.
 
    > For cross-layer design consistency (HLD ↔ LLD ↔ EARS specs), run `/arrow-check`.
 
-With `--dry-run`, stop here.
+Without `--fix` or `--fix-skills`, stop here.
 
-## fix
+## --fix
 
 Run the steps in order, each on the report's items in its scope.
 
@@ -161,7 +161,7 @@ On the public API in the changed source files:
 
 For each diagram step 5 reported: update stale labels, add missing nodes, remove deleted ones, keeping the existing abstraction level. Use `flowchart LR` for data flows, `flowchart TD` for hierarchies, `sequenceDiagram` for call sequences.
 
-## fix skills (`--fix-skills`)
+## --fix-skills
 
 ### F5 — skill files
 
@@ -185,8 +185,8 @@ Load [../_shared/code-doc-conventions.md](../_shared/code-doc-conventions.md) wh
 
 ## rules
 
-- With `--dry-run` nothing changes: the caller (the developer, `/review-pr`) decides what to fix, with `/doc-audit` or by hand.
+- The report changes nothing. Without `--fix` or `--fix-skills` the developer decides what to fix, with `/doc-audit --fix` or by hand.
 - Every finding names the file and line where the gap was found, so it can be acted on without searching.
 - Every fix traces to an item of the report or a gap it lists (for F2 and F5, to a breach of the conventions file or best-practices reference they load); change nothing it did not report.
-- When the fixes are done, print a summary (one bullet per file changed, with the step and why), then run `/commit-and-pr` with the PR as a draft (`/commit`, then `/pr --draft`), or `/commit` alone when the branch already has an open PR: the draft lets the developer review the change and decide when it is ready for others. When this run is a step of a larger task (a coordinator's brief, another skill), leave committing to that task.
+- When the fixes are done, print a summary (one bullet per file changed, with the step and why), then run `/commit` and `/pr --draft`, or `/commit` alone when the branch already has an open PR: the draft lets the developer review the change and decide when it is ready for others. When this run is a step of a larger task (a coordinator's brief, another skill), leave committing to that task.
 - Do not document generated code: the next generation run overwrites it.

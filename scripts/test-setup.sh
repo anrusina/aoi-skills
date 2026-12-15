@@ -240,10 +240,9 @@ else
   if grep -rlF "doc-audit-full" "$d/.agents" "$d/.claude"; then fail "merged: files above still name doc-audit-full"; fi
   [ ! -e "$d/.agents/skills/doc-audit-full" ] && [ ! -L "$d/.claude/skills/doc-audit-full" ] || fail "merged: the doc-audit-full folder or its link was left"
   grep -qF "doc-audit" "$d/.agents/skills-profile.md" || fail "merged: doc-audit was dropped from the profile"
-  has "$d/.agents/skills/doc-audit/SKILL.md" "--dry-run" "merged: doc-audit lacks --dry-run"
-  has "$d/.agents/skills/doc-audit/SKILL.md" "### F1 " "merged: doc-audit lacks the fix steps"
+  has "$d/.agents/skills/doc-audit/SKILL.md" "## --fix" "merged: doc-audit lacks the --fix steps"
   has "$d/.agents/skills/doc-audit/assets/field/generated-artifacts.md" "## Fix comments" "merged: doc-audit's generated-artifacts asset lacks the fix section"
-  has "$d/.agents/skills/review-pr/SKILL.md" "/doc-audit --dry-run --in" "merged: review-pr does not run the documentation audit as a report"
+  has "$d/.agents/skills/review-pr/SKILL.md" "/doc-audit --in" "merged: review-pr does not run the documentation audit"
   out=$(in_dir merged "$setup" update .agents/skills-profile.md "$up2" "$new2" "$new2") || fail "merged: the next update failed: $out"
   if printf '%s\n' "$out" | grep -qF "retire"; then fail "merged: the next update retired something again: $out"; fi
 fi
