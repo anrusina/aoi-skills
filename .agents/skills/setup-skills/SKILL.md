@@ -318,8 +318,8 @@ when it was kept, and the next `lock` no longer records it. Report each
 `retire` line too.
 
 **A skill merged into another.** Upstream folded `doc-audit-full` into
-`doc-audit`: its fixes are now `/doc-audit --fix`, and `/review-pr` runs the
-report. On a copy that still has `doc-audit-full`, its `ask-retire` (or
+`doc-audit`: `/doc-audit` now audits and fixes, `--dry-run` only reports,
+and `/review-pr` runs that report. On a copy that still has `doc-audit-full`, its `ask-retire` (or
 `retire`) is expected: say it was merged into `doc-audit`, recommend delete,
 and carry any edits listed there into `doc-audit` by hand. When the profile
 lacks `doc-audit`, offer `add doc-audit`.
