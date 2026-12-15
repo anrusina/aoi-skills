@@ -77,8 +77,7 @@ project's profile):
 | manual workflows | build or release section: workflows run by hand | coding-master |
 | project board | *Project board* | issue, managerial |
 | milestones | *Milestones*: active vs backlog, and how one is chosen | issue, start-task |
-| backlog milestone | *Milestones*: the backlog one | managerial, feedback-review |
-| feedback labels, inbox milestone | *Feedback* | feedback-review |
+| backlog milestone | *Milestones*: the backlog one | managerial |
 | blast-radius map | a section mapping the project's parts to the blast-radius levels | review-pr |
 
 **Run-time rows.** A row whose value must be current on every run, such as
@@ -173,8 +172,7 @@ has one right answer.
 | `_shared/scripts/spec-ids.sh` | arrow-check, start-task, pre-merge, pr, doc-audit, doc-audit-full | defined EARS IDs (table or line form), duplicates, `@spec` tags, orphans, tags added on a branch |
 | `review-round.sh` | review-pr | resolve the PR and decide between a full and a follow-up round |
 | `rebuild.sh`, `ci-run.sh` | pre-merge | the docs-first rebuild, one or more concerns, with its content check (`scripts/test-rebuild.sh` at the repository root checks it); the CI-equivalent run |
-| `feedback.sh` | feedback-review | new feedback since the last review, and the review timestamp |
-| `setup.sh` | setup-skills | render, lock, plan and apply an update; `scripts/test-setup.sh` at the repository root renders a sample profile and checks the facts blocks and `allowed-tools`, so run it after changing `setup.sh` |
+| `setup.sh` | setup-skills | render, lock, plan and apply an update, settle a skill upstream removed; `scripts/test-setup.sh` at the repository root renders a sample profile and checks the facts blocks and `allowed-tools`, and runs an update that retires a skill upstream removed, so run it after changing `setup.sh` |
 
 ## Shared files
 
