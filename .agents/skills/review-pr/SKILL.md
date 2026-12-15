@@ -239,7 +239,16 @@ those tests run rather than skip silently; record any skips in Verification.
    ```
    `<range>` is `origin/<base>...<head-sha>` on a full review (the whole PR against its base) and `<last-sha>..<head-sha>` on a follow-up round, the same scope step 6b gives the other categories. It may run as its own sub-agent in parallel with step 6, given those arguments and returning the report as written.
 
-   Each report item becomes a finding and goes through steps 7 and 8 like any other, at the severity its category sets: **Broken** at least **Medium**; **Stale** and **Missing** **Low**, unless the item says why it matters more. The item's file and line anchor the finding, its `→` fix becomes the Suggestion and the Prompt for AI, and a line outside the diff's hunks goes to *Outside the diff* (step 10). An item an open thread already covers is not re-raised (see *Not findings*).
+   Each report item becomes a finding and goes through steps 7 and 8 like any other, at the severity this table sets (one notch higher when the item says why it matters more):
+
+   | Audit item | Severity |
+   |---|---|
+   | A `@spec` tag citing an undefined ID; an EARS ID removed or reused; code with no LLD or HLD coverage | **High** |
+   | A test with no `@spec` tag; a spec with no test; a deprecated spec still cited; any other design-doc rule breach; a README command that no longer exists (**High** for a Quick Start command) | **Medium** |
+   | An LLD or HLD describing a superseded flow (**Medium** when this PR's change made it stale); a stale Mermaid label; a missing `## Telemetry signals` section; a skill-file best-practice breach | **Low** |
+   | An item the table does not name | **Broken** **Medium**; **Stale** and **Missing** **Low** |
+
+   Step 8's list does not change these. The item's file and line anchor the finding, its `→` fix becomes the Suggestion and the Prompt for AI, and a line outside the diff's hunks goes to *Outside the diff* (step 10). An item an open thread already covers is not re-raised (see *Not findings*).
 
    **Not findings.** Drop these before step 7:
    - Anything a gate (formatter, analyzer, linter, guard) reports — it belongs in Verification
@@ -256,7 +265,7 @@ those tests run rather than skip silently; record any skips in Verification.
 
 8. **Classify each finding** — confirmed and unsure alike, by the impact it would have if real:
    - **Critical** — Must fix before merge. Silent failures, broken spec contract, data loss.
-   - **High** — Strong recommendation. Arrow of Intent violations, missing error handling, architecture issues.
+   - **High** — Strong recommendation. Arrow of Intent violations (code changes with no upstream spec; a documentation-audit item takes its severity from step 6e's table), missing error handling, architecture issues.
    - **Medium** — Should address soon. Performance problems on realistic input sizes, incomplete implementations.
    - **Low** — Style, minor readability, small improvements.
 
