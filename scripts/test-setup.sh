@@ -4,7 +4,8 @@
 # and checks the facts blocks and allowed-tools, then runs updates against
 # a throwaway upstream that removed a skill a managed copy installed, and
 # against this checkout's own skills from the last commit that still had
-# doc-audit-full, the skill merged into doc-audit. Prints
+# doc-audit-full, the skill merged into doc-audit, checking the facts no
+# skill reads any more are named. Prints
 # one line per failed check and exits non-zero when any fails.
 #
 # Usage: scripts/test-setup.sh   (from the repository's top level)
@@ -93,6 +94,10 @@ cp -R "$skills/commit" "$up/.agents/skills/old-skill"
 mkdir -p "$up/.agents/skills/old-skill/scripts"
 printf '#!/bin/sh\n' > "$up/.agents/skills/old-skill/scripts/old.sh"
 chmod +x "$up/.agents/skills/old-skill/scripts/old.sh"
+# a fact only old-skill reads: once old-skill is gone, no block names it
+awk '/^<!-- facts:end -->$/ { print "| old fact | the fact only old-skill reads |" } { print }' \
+  "$up/.agents/skills/old-skill/SKILL.md" > "$up/old-skill.md"
+mv "$up/old-skill.md" "$up/.agents/skills/old-skill/SKILL.md"
 ug() { git -C "$up" -c user.name=test -c user.email=test@example.com -c commit.gpgsign=false "$@"; }
 ug init -q; ug add -A; ug commit -q -m old; old=$(ug rev-parse HEAD)
 ug rm -rq .agents/skills/old-skill; ug commit -q -m new; new=$(ug rev-parse HEAD)
@@ -107,7 +112,7 @@ newskills="$proj/upstream-new/.agents/skills"
 install_case() {
   local dir="$proj/$1"
   mkdir -p "$dir/.agents" "$dir/.claude/skills"
-  printf -- '---\nkind: managed\n%s\nfacts:\n  repo: acme/widgets\n  base: main\n  gates: [make check]\n---\n' "$2" > "$dir/.agents/skills-profile.md"
+  printf -- '---\nkind: managed\n%s\nfacts:\n  base: main\n  gates: [make check]\n  old-fact: legacy\n---\n' "$2" > "$dir/.agents/skills-profile.md"
   (
     cd "$dir"
     for s in commit old-skill; do "$setup" render .agents/skills-profile.md "$up/.agents/skills" "$s" >/dev/null; done
@@ -140,6 +145,7 @@ if printf '%s\n' "$out" | grep -qE '^  (edited|added) '; then fail "delete: an u
 printf '%s\n' "$out" | grep -qF "decisions left: settle each ask-retire with setup.sh retire" || fail "delete: the closing line does not say to settle the ask-retire first"
 grep -qF "old-skill" "$d/.agents/skills-profile.md" || fail "delete: update dropped old-skill from the profile before it was settled"
 [ -f "$d/.agents/skills/old-skill/SKILL.md" ] || fail "delete: update deleted old-skill before the developer chose"
+if printf '%s\n' "$out" | grep -qF "unread-fact"; then fail "delete: update named a fact the pending old-skill still reads: $out"; fi
 out=$(in_dir delete "$setup" rerender .agents/skills-profile.md "$newskills") || fail "delete: rerender failed on a pending ask-retire: $out"
 out=$(in_dir delete "$setup" retire .agents/skills-profile.md "$newskills" old-skill delete) || fail "delete: retire failed: $out"
 if grep -qF "old-skill" "$d/.agents/skills-profile.md"; then fail "delete: old-skill is still in the profile"; fi
@@ -147,6 +153,9 @@ if grep -qF "/old-skill" "$d/.agents/skills/commit/SKILL.md"; then fail "delete:
 [ ! -e "$d/.agents/skills/old-skill" ] || fail "delete: the old-skill folder was left"
 [ ! -L "$d/.claude/skills/old-skill" ] || fail "delete: the link install wrote was left"
 printf '%s\n' "$out" | grep -qF "removed .agents/skills/old-skill/" || fail "delete: retire did not say it removed the folder"
+printf '%s\n' "$out" | grep -qF "unread-fact old-fact: no installed skill" || fail "delete: retire did not name the fact only old-skill read: $out"
+if printf '%s\n' "$out" | grep -E '^unread-fact ' | grep -vqF "unread-fact old-fact:"; then fail "delete: retire named a fact commit still reads: $out"; fi
+grep -qF "old-fact: legacy" "$d/.agents/skills-profile.md" || fail "delete: retire deleted the unread fact instead of naming it"
 grep -qF "commit" "$d/.agents/skills-profile.md" || fail "delete: commit was dropped from the profile"
 in_dir delete "$setup" lock .agents/skills-profile.md "$newskills" "$new" >/dev/null
 if grep -qF "old-skill" "$d/.agents/skills-lock.json"; then fail "delete: the lock still lists old-skill"; fi
@@ -165,6 +174,7 @@ printf '%s\n' "$out" | grep -qF "  added .agents/skills/old-skill/notes.md" || f
 [ -f "$d/.agents/skills/old-skill/scripts/old.sh" ] || fail "keep: update deleted a file before the developer chose"
 out=$(in_dir keep "$setup" retire .agents/skills-profile.md "$newskills" old-skill keep) || fail "keep: retire failed: $out"
 grep -qF 'kept: [old-skill]' "$d/.agents/skills-profile.md" || fail "keep: old-skill is not in the profile's kept"
+if printf '%s\n' "$out" | grep -qF "unread-fact"; then fail "keep: retire named a fact the kept old-skill still reads: $out"; fi
 if grep -qF -- '- "old-skill"' "$d/.agents/skills-profile.md"; then fail "keep: old-skill is still in the profile's skills"; fi
 grep -qF "/old-skill" "$d/.agents/skills/commit/SKILL.md" || fail "keep: commit's skill-names row does not name the kept /old-skill"
 [ -f "$d/.agents/skills/old-skill/notes.md" ] && [ -L "$d/.claude/skills/old-skill" ] || fail "keep: the kept skill or its link was touched"
@@ -196,12 +206,13 @@ rm -rf "$d/.agents/skills/old-skill" "$d/.claude/skills/old-skill"
 out=$(in_dir gone "$setup" update .agents/skills-profile.md "$up" "$old" "$new") || fail "gone: update failed: $out"
 printf '%s\n' "$out" | grep -qF "retire old-skill: no longer upstream and none of its files" || fail "gone: update did not say it retired old-skill"
 if printf '%s\n' "$out" | grep -qF "ask-retire"; then fail "gone: update asked about a skill already deleted"; fi
+printf '%s\n' "$out" | grep -qF "unread-fact old-fact: no installed skill" || fail "gone: update did not name the fact only old-skill read: $out"
 if grep -qF "old-skill" "$d/.agents/skills-profile.md" "$d/.agents/skills-lock.json"; then fail "gone: old-skill is still in the profile or the lock"; fi
 own_intact gone "$out"
 
 # 5. doc-audit-full, merged into doc-audit: a copy rendered from the last
 # upstream that had it, updated to this checkout's skills, retires it, keeps
-# doc-audit with the fixes, and leaves no file naming it. Needs that commit
+# doc-audit with the fixes, leaves no file naming it and no fact unread. Needs that commit
 # in this clone's history; a shallow clone without it skips the case.
 last=$(git -C "$root" rev-list -1 HEAD -- .agents/skills/doc-audit-full/SKILL.md 2>/dev/null || true)
 if [ -n "$last" ] && ! git -C "$root" cat-file -e "$last:.agents/skills/doc-audit-full/SKILL.md" 2>/dev/null; then
@@ -222,7 +233,7 @@ else
   merged="$proj/upstream-merged-new/.agents/skills"
   d="$proj/merged"
   mkdir -p "$d/.agents" "$d/.claude/skills"
-  printf -- '---\nkind: managed\nskills: [arrow-check, doc-audit, doc-audit-full, review-pr]\nassets: [node, generated-artifacts, frontend-ui]\nfacts:\n  repo: acme/widgets\n  base: main\n  gates: [make check]\n---\n' > "$d/.agents/skills-profile.md"
+  printf -- '---\nkind: managed\nskills: [arrow-check, doc-audit, doc-audit-full, review-pr]\nassets: [node, generated-artifacts, frontend-ui]\nfacts:\n  repo: acme/widgets\n  base: main\n  wrapper: mise exec --\n  gates: [make check]\n  format-fix: make format\n---\n' > "$d/.agents/skills-profile.md"
   (
     cd "$d"
     for s in arrow-check doc-audit doc-audit-full review-pr; do
@@ -236,6 +247,7 @@ else
   printf '%s\n' "$out" | grep -qF "ask-retire doc-audit-full: no longer upstream" || fail "merged: update did not ask about doc-audit-full: $out"
   if printf '%s\n' "$out" | grep -qE '^(conflict|ask-delete|ask-new) |^  (edited|added) '; then fail "merged: an unedited copy left something to decide besides the retire: $out"; fi
   out=$(in_dir merged "$setup" retire .agents/skills-profile.md "$merged" doc-audit-full delete) || fail "merged: retire failed: $out"
+  if printf '%s\n' "$out" | grep -qF "unread-fact"; then fail "merged: a fact doc-audit-full read is read by no skill now: $out"; fi
   in_dir merged "$setup" lock .agents/skills-profile.md "$merged" "$new2" >/dev/null || fail "merged: lock failed"
   if grep -rlF "doc-audit-full" "$d/.agents" "$d/.claude"; then fail "merged: files above still name doc-audit-full"; fi
   [ ! -e "$d/.agents/skills/doc-audit-full" ] && [ ! -L "$d/.claude/skills/doc-audit-full" ] || fail "merged: the doc-audit-full folder or its link was left"

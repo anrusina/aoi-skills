@@ -317,6 +317,12 @@ skills are rerendered, so their skill-names rows name it as `/<skill>` only
 when it was kept, and the next `lock` no longer records it. Report each
 `retire` line too.
 
+`update` and `retire` end with an `unread-fact <key>` line for each fact in
+the profile's `facts` that no installed skill's facts block names any more,
+usually one only a retired skill read. The script leaves the profile alone:
+name each fact and ask whether to delete it from the profile (the default)
+or keep it, for a skill the project means to add back.
+
 **A skill merged into another.** Upstream folded `doc-audit-full` into
 `doc-audit`: its fixes are now `/doc-audit --all --fix`, and `/review-pr` runs the
 report. On a copy that still has `doc-audit-full`, its `ask-retire` (or
@@ -378,7 +384,9 @@ ${CLAUDE_SKILL_DIR}/scripts/setup.sh lock .agents/skills-profile.md <tmp>/.agent
 differs from the lock), then delete `.agents/skills/<skill>/` (and its link
 in a real `.claude/skills/` folder), take it out of the profile, rerender the
 others (their rows now name it `/aoi-skills:<skill>`) and write the lock. Name each installed skill that
-calls the removed one. Detached: render or delete the skill the same way,
+calls the removed one, then run `setup.sh unread-facts
+.agents/skills-profile.md` and ask about each fact it names, as for a
+retired skill. Detached: render or delete the skill the same way,
 then edit the skill-names row in every other skill by hand.
 
 The Arrow of Intent is part of every skill; there is no switch for it.

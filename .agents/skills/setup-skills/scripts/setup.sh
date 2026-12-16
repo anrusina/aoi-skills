@@ -50,14 +50,20 @@
 #       profile's skills until retire settles it, so a lock run before that
 #       leaves the question for the next update. Writes the lock only when
 #       nothing is left to decide; otherwise settle each ask-retire, then
-#       run lock.
+#       run lock. Ends with the unread-facts lines.
 #   retire <profile> <skills> <skill> delete|keep
 #       settle an ask-retire: delete removes .agents/skills/<skill>/ and a
 #       .claude/skills/<skill> link of the form install writes; keep moves
 #       the skill to the profile's kept, as the project's own skill. Either
 #       way it leaves the profile's skills, and the other installed skills
 #       are rerendered from <skills> (the upstream tree at <new>). Run lock
-#       afterwards; the lock then no longer records the skill.
+#       afterwards; the lock then no longer records the skill. Ends with the
+#       unread-facts lines.
+#   unread-facts <profile>
+#       print "unread-fact <key>: ..." for each fact under the profile's
+#       facts: that no facts block in .agents/skills/ names (wrapper
+#       excepted: it wraps allowed-tools), such as one only a retired or
+#       removed skill read. Changes nothing.
 #   assets <profile> <skills>
 #       after the profile's assets changed: copy in connected asset files
 #       that are missing, remove unconnected ones (an edited one is listed,
@@ -507,6 +513,28 @@ retire_files() {
   done
 }
 
+# unread_facts <profile>: one line per fact under the profile's facts: that
+# no facts block in .agents/skills/ names (a fact a retired or removed skill
+# alone read). wrapper is always read: it wraps allowed-tools. The profile is
+# left as it is; the developer decides.
+unread_facts() {
+  local named key
+  named=$(for f in "$DEST"/*/SKILL.md; do
+    [ -f "$f" ] || continue
+    awk '/^<!-- facts:begin -->$/ { on = 1; next } /^<!-- facts:end -->$/ { on = 0 }
+         on && /^- \*\*/ { sub(/^- \*\*/, ""); i = index($0, "**:"); if (i) print substr($0, 1, i - 1) }' "$f"
+  done | tr -d '`<>' | tr 'A-Z ' 'a-z-' | sort -u)
+  awk 'NR == 1 && $0 == "---" { inside = 1; next }
+       inside && $0 == "---" { exit }
+       !inside { next }
+       /^[^ \t]/ { facts = ($0 ~ /^facts:[ \t]*$/); next }
+       facts && /^  [^ \t-][^:]*:/ { k = $0; sub(/^  /, "", k); sub(/:.*/, "", k); print k }' "$1" |
+  while IFS= read -r key; do
+    [ "$key" = wrapper ] && continue
+    has_line "$named" "$key" || echo "unread-fact $key: no installed skill's facts block names it; ask whether to delete it from the profile's facts"
+  done
+}
+
 # unlink_skill <skill>: remove .claude/skills/<skill> only when it is a link
 # of the form install writes, ../../.agents/skills/<skill>, and no longer
 # resolves; a link the project made is never touched.
@@ -538,6 +566,7 @@ retire_skill() {
       rerender_one "$profile" "$s" "$skills/$s/SKILL.md"; echo "rerender $DEST/$s/SKILL.md"
     fi
   done
+  unread_facts "$profile"
 }
 
 update() {
@@ -588,6 +617,7 @@ update() {
         echo "$action $p upstream=$tmp/new/$p"; left=1 ;;
     esac
   done < "$tmp/plan"
+  unread_facts "$profile"
   if [ $left -eq 0 ]; then
     write_lock "$profile" "$tmp/new/.agents/skills" "$new"
     run git -C "$clone" worktree remove --force "$tmp/old"
@@ -649,6 +679,7 @@ case "$cmd" in
     done ;;
   lock) [ $# -eq 3 ] || usage; write_lock "$@" ;;
   retire) [ $# -eq 4 ] || usage; retire_skill "$@" ;;
+  unread-facts) [ $# -eq 1 ] || usage; unread_facts "$1" ;;
   plan) [ $# -eq 4 ] || usage; plan "$@" ;;
   update) [ $# -eq 4 ] || usage; update "$@" ;;
   assets) [ $# -eq 2 ] || usage; assets "$@" ;;

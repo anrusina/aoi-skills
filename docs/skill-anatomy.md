@@ -172,7 +172,7 @@ has one right answer.
 | `_shared/scripts/spec-ids.sh` | arrow-check, start-task, pre-merge, pr, doc-audit, review-pr (through doc-audit) | defined EARS IDs (table or line form), duplicates, `@spec` tags, orphans, tags added on a branch; `-C <dir>` runs it in another worktree |
 | `review-round.sh` | review-pr | resolve the PR and decide between a full and a follow-up round |
 | `rebuild.sh`, `ci-run.sh` | pre-merge | the docs-first rebuild, one or more concerns, with its content check (`scripts/test-rebuild.sh` at the repository root checks it); the CI-equivalent run |
-| `setup.sh` | setup-skills | render, lock, plan and apply an update, settle a skill upstream removed; `scripts/test-setup.sh` at the repository root renders a sample profile and checks the facts blocks and `allowed-tools`, and runs updates that retire a skill upstream removed (a throwaway one, and a skill this repository merged into another), so run it after changing `setup.sh` |
+| `setup.sh` | setup-skills | render, lock, plan and apply an update, settle a skill upstream removed, name the profile facts no installed skill reads; `scripts/test-setup.sh` at the repository root renders a sample profile and checks the facts blocks and `allowed-tools`, and runs updates that retire a skill upstream removed (a throwaway one, and a skill this repository merged into another) and check which facts are left unread, so run it after changing `setup.sh` |
 
 ## Shared files
 
