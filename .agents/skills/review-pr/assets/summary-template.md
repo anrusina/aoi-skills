@@ -31,7 +31,7 @@ Use the full structure below for a full review, and the *Follow-up round* varian
 
 <Name any tests that skipped (for missing fixtures, for example) and say what that leaves unverified. If a gate could not be run, say so here rather than omitting the row — a missing row reads as a gate that passed.>
 
-**Checked:** <the step 6 categories applied — code, or documentation on the fast path — whether the unspecced-behaviour check (step 6c) ran and which existing specs it found behaviours to be limit cases of, and whether the `--deep` lenses ran, so "no findings" says what it covers.>
+**Checked:** <the step 6 categories applied — code, or documentation on the fast path — whether the unspecced-behaviour check (step 6c) ran and which existing specs it found behaviours to be limit cases of, the range the documentation audit (step 6e) covered, and whether the `--deep` lenses ran, so "no findings" says what it covers.>
 
 ---
 
@@ -92,7 +92,7 @@ A follow-up round reports only what changed since the last round. Findings and *
 
 <Skipped tests and gates that could not run, as in the full template.>
 
-**Checked:** <the step 6 categories applied to the range, plus the weakened-test check and the unspecced-behaviour check (step 6c).>
+**Checked:** <the step 6 categories applied to the range, plus the weakened-test check, the unspecced-behaviour check (step 6c) and the documentation audit (step 6e) over the range.>
 
 ### New findings (<count>)
 
