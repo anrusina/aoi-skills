@@ -50,20 +50,21 @@
 #       profile's skills until retire settles it, so a lock run before that
 #       leaves the question for the next update. Writes the lock only when
 #       nothing is left to decide; otherwise settle each ask-retire, then
-#       run lock. Ends with the unread-facts lines.
+#       run lock. Ends with an unread-fact line per profile fact that a
+#       facts block named before the update and none names after it.
 #   retire <profile> <skills> <skill> delete|keep
 #       settle an ask-retire: delete removes .agents/skills/<skill>/ and a
 #       .claude/skills/<skill> link of the form install writes; keep moves
 #       the skill to the profile's kept, as the project's own skill. Either
 #       way it leaves the profile's skills, and the other installed skills
 #       are rerendered from <skills> (the upstream tree at <new>). Run lock
-#       afterwards; the lock then no longer records the skill. Ends with the
-#       unread-facts lines.
-#   unread-facts <profile>
-#       print "unread-fact <key>: ..." for each fact under the profile's
-#       facts: that no facts block in .agents/skills/ names (wrapper
-#       excepted: it wraps allowed-tools), such as one only a retired or
-#       removed skill read. Changes nothing.
+#       afterwards; the lock then no longer records the skill. Ends with an
+#       unread-fact line per profile fact only the deleted skill named.
+#   unread-facts <profile> <skill>
+#       before removing <skill>: print "unread-fact <key>: ..." for each
+#       fact under the profile's facts: that <skill>'s facts block names and
+#       no other installed skill's does (wrapper excepted: it wraps
+#       allowed-tools). Changes nothing.
 #   assets <profile> <skills>
 #       after the profile's assets changed: copy in connected asset files
 #       that are missing, remove unconnected ones (an edited one is listed,
@@ -513,25 +514,47 @@ retire_files() {
   done
 }
 
-# unread_facts <profile>: one line per fact under the profile's facts: that
-# no facts block in .agents/skills/ names (a fact a retired or removed skill
-# alone read). wrapper is always read: it wraps allowed-tools. The profile is
-# left as it is; the developer decides.
+# blocks [<skill>]: the SKILL.md of every installed skill but <skill>.
+blocks() {
+  local f
+  for f in "$DEST"/*/SKILL.md; do
+    [ -f "$f" ] && [ "$f" != "$DEST/${1:-}/SKILL.md" ] && echo "$f"
+  done
+  return 0
+}
+
+# named_facts: the fact keys named by the facts blocks of the SKILL.md files
+# listed on stdin, rendered (- **<name>**:) or generic (| <name> | ... |).
+named_facts() {
+  local f files=()
+  while IFS= read -r f; do files+=("$f"); done
+  [ ${#files[@]} -gt 0 ] || return 0
+  awk '/^<!-- facts:begin -->$/ { on = 1; next } /^<!-- facts:end -->$/ { on = 0; next }
+       !on { next }
+       /^- \*\*/ { v = $0; sub(/^- \*\*/, "", v); i = index(v, "**:"); if (i) print substr(v, 1, i - 1); next }
+       /^\| Fact \|/ || /^\|---/ { next }
+       /^\| / { split($0, c, "|"); v = c[2]; gsub(/^ +| +$/, "", v); print v }' "${files[@]}" |
+  tr -d '`<>' | tr 'A-Z ' 'a-z-' | sort -u
+}
+
+# unread_facts <profile> <before> <after>: one line per fact under the
+# profile's facts: that <before> names and <after> does not (each a
+# named_facts set), so only the facts this command stopped reading: one a
+# retired or removed skill alone read, or a row upstream dropped. A fact no
+# skill read before (install writes them all) is never named. wrapper is
+# always read: it wraps allowed-tools. The profile is left as it is.
 unread_facts() {
-  local named key
-  named=$(for f in "$DEST"/*/SKILL.md; do
-    [ -f "$f" ] || continue
-    awk '/^<!-- facts:begin -->$/ { on = 1; next } /^<!-- facts:end -->$/ { on = 0 }
-         on && /^- \*\*/ { sub(/^- \*\*/, ""); i = index($0, "**:"); if (i) print substr($0, 1, i - 1) }' "$f"
-  done | tr -d '`<>' | tr 'A-Z ' 'a-z-' | sort -u)
+  local before=$2 after=$3 key
   awk 'NR == 1 && $0 == "---" { inside = 1; next }
        inside && $0 == "---" { exit }
        !inside { next }
        /^[^ \t]/ { facts = ($0 ~ /^facts:[ \t]*$/); next }
        facts && /^  [^ \t-][^:]*:/ { k = $0; sub(/^  /, "", k); sub(/:.*/, "", k); print k }' "$1" |
   while IFS= read -r key; do
-    [ "$key" = wrapper ] && continue
-    has_line "$named" "$key" || echo "unread-fact $key: no installed skill's facts block names it; ask whether to delete it from the profile's facts"
+    [ "$key" != wrapper ] || continue
+    if has_line "$before" "$key" && ! has_line "$after" "$key"; then
+      echo "unread-fact $key: no installed skill reads it any more; ask whether to delete it from the profile's facts"
+    fi
   done
 }
 
@@ -547,8 +570,9 @@ unlink_skill() {
 
 # retire_skill <profile> <skills> <skill> delete|keep: settle an ask-retire.
 retire_skill() {
-  local profile=$1 skills=$2 skill=$3 choice=$4 s
+  local profile=$1 skills=$2 skill=$3 choice=$4 s before
   [ ! -f "$skills/$skill/SKILL.md" ] || die "$skill is still upstream in $skills: use remove, not retire"
+  before=$(blocks | named_facts)
   case "$choice" in
     delete)
       rm -rf "${DEST:?}/$skill"
@@ -566,15 +590,20 @@ retire_skill() {
       rerender_one "$profile" "$s" "$skills/$s/SKILL.md"; echo "rerender $DEST/$s/SKILL.md"
     fi
   done
-  unread_facts "$profile"
+  unread_facts "$profile" "$before" "$(blocks | named_facts)"
 }
 
 update() {
-  local profile=$1 clone=$2 old=$3 new=$4 tmp action p s rel left=0 conflicts
+  local profile=$1 clone=$2 old=$3 new=$4 tmp action p s rel left=0 conflicts before
   tmp=$(mktemp -d); conflicts=$(mktemp -d "${TMPDIR:-/tmp}/setup-skills-conflicts-XXXXXX")
   run git -C "$clone" worktree add -q --detach "$tmp/old" "$old" >/dev/null
   run git -C "$clone" worktree add -q --detach "$tmp/new" "$new" >/dev/null
   plan "$profile" "$clone" "$old" "$new" > "$tmp/plan"
+  # the facts read before: the installed blocks, plus the old upstream rows
+  # of a retired skill whose folder is already gone
+  before=$( { blocks; sed -n "s|^retire $DEST/||p" "$tmp/plan" | while IFS= read -r s; do
+      [ ! -f "$tmp/old/$DEST/$s/SKILL.md" ] || echo "$tmp/old/$DEST/$s/SKILL.md"
+    done; } | named_facts)
   while read -r action p; do
     s=$(printf '%s' "$p" | cut -d/ -f3); rel=${p#"$DEST/$s/"}
     case "$action" in
@@ -617,7 +646,7 @@ update() {
         echo "$action $p upstream=$tmp/new/$p"; left=1 ;;
     esac
   done < "$tmp/plan"
-  unread_facts "$profile"
+  unread_facts "$profile" "$before" "$(blocks | named_facts)"
   if [ $left -eq 0 ]; then
     write_lock "$profile" "$tmp/new/.agents/skills" "$new"
     run git -C "$clone" worktree remove --force "$tmp/old"
@@ -679,7 +708,10 @@ case "$cmd" in
     done ;;
   lock) [ $# -eq 3 ] || usage; write_lock "$@" ;;
   retire) [ $# -eq 4 ] || usage; retire_skill "$@" ;;
-  unread-facts) [ $# -eq 1 ] || usage; unread_facts "$1" ;;
+  unread-facts)
+    [ $# -eq 2 ] || usage
+    [ -f "$DEST/$2/SKILL.md" ] || die "$2 is not installed in $DEST"
+    unread_facts "$1" "$(blocks | named_facts)" "$(blocks "$2" | named_facts)" ;;
   plan) [ $# -eq 4 ] || usage; plan "$@" ;;
   update) [ $# -eq 4 ] || usage; update "$@" ;;
   assets) [ $# -eq 2 ] || usage; assets "$@" ;;

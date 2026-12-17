@@ -106,13 +106,15 @@ ug worktree add -q --detach "$proj/upstream-new" "$new"
 newskills="$proj/upstream-new/.agents/skills"
 
 # install_case <name> <skills line(s) of the profile>: a managed copy of
-# commit and old-skill at <old>, with a link install writes, plus things the
+# commit and old-skill at <old>, with a link install writes, a profile fact
+# only old-skill reads (old-fact) and one no installed skill reads
+# (milestones, as install writes every fact), plus things the
 # project made itself: a link to a target not built yet, an empty
 # work-in-progress folder and a skill of its own, none in the lock.
 install_case() {
   local dir="$proj/$1"
   mkdir -p "$dir/.agents" "$dir/.claude/skills"
-  printf -- '---\nkind: managed\n%s\nfacts:\n  base: main\n  gates: [make check]\n  old-fact: legacy\n---\n' "$2" > "$dir/.agents/skills-profile.md"
+  printf -- '---\nkind: managed\n%s\nfacts:\n  base: main\n  gates: [make check]\n  old-fact: legacy\n  milestones: none\n---\n' "$2" > "$dir/.agents/skills-profile.md"
   (
     cd "$dir"
     for s in commit old-skill; do "$setup" render .agents/skills-profile.md "$up/.agents/skills" "$s" >/dev/null; done
@@ -145,7 +147,9 @@ if printf '%s\n' "$out" | grep -qE '^  (edited|added) '; then fail "delete: an u
 printf '%s\n' "$out" | grep -qF "decisions left: settle each ask-retire with setup.sh retire" || fail "delete: the closing line does not say to settle the ask-retire first"
 grep -qF "old-skill" "$d/.agents/skills-profile.md" || fail "delete: update dropped old-skill from the profile before it was settled"
 [ -f "$d/.agents/skills/old-skill/SKILL.md" ] || fail "delete: update deleted old-skill before the developer chose"
-if printf '%s\n' "$out" | grep -qF "unread-fact"; then fail "delete: update named a fact the pending old-skill still reads: $out"; fi
+if printf '%s\n' "$out" | grep -qF "unread-fact"; then fail "delete: update named a fact the pending old-skill still reads, or one no skill read before: $out"; fi
+out=$(in_dir delete "$setup" unread-facts .agents/skills-profile.md old-skill) || fail "delete: unread-facts failed: $out"
+[ "$out" = "unread-fact old-fact: no installed skill reads it any more; ask whether to delete it from the profile's facts" ] || fail "delete: unread-facts old-skill did not name old-fact alone: $out"
 out=$(in_dir delete "$setup" rerender .agents/skills-profile.md "$newskills") || fail "delete: rerender failed on a pending ask-retire: $out"
 out=$(in_dir delete "$setup" retire .agents/skills-profile.md "$newskills" old-skill delete) || fail "delete: retire failed: $out"
 if grep -qF "old-skill" "$d/.agents/skills-profile.md"; then fail "delete: old-skill is still in the profile"; fi
@@ -154,7 +158,7 @@ if grep -qF "/old-skill" "$d/.agents/skills/commit/SKILL.md"; then fail "delete:
 [ ! -L "$d/.claude/skills/old-skill" ] || fail "delete: the link install wrote was left"
 printf '%s\n' "$out" | grep -qF "removed .agents/skills/old-skill/" || fail "delete: retire did not say it removed the folder"
 printf '%s\n' "$out" | grep -qF "unread-fact old-fact: no installed skill" || fail "delete: retire did not name the fact only old-skill read: $out"
-if printf '%s\n' "$out" | grep -E '^unread-fact ' | grep -vqF "unread-fact old-fact:"; then fail "delete: retire named a fact commit still reads: $out"; fi
+if printf '%s\n' "$out" | grep -E '^unread-fact ' | grep -vqF "unread-fact old-fact:"; then fail "delete: retire named a fact commit still reads, or one no skill read before: $out"; fi
 grep -qF "old-fact: legacy" "$d/.agents/skills-profile.md" || fail "delete: retire deleted the unread fact instead of naming it"
 grep -qF "commit" "$d/.agents/skills-profile.md" || fail "delete: commit was dropped from the profile"
 in_dir delete "$setup" lock .agents/skills-profile.md "$newskills" "$new" >/dev/null
@@ -207,6 +211,7 @@ out=$(in_dir gone "$setup" update .agents/skills-profile.md "$up" "$old" "$new")
 printf '%s\n' "$out" | grep -qF "retire old-skill: no longer upstream and none of its files" || fail "gone: update did not say it retired old-skill"
 if printf '%s\n' "$out" | grep -qF "ask-retire"; then fail "gone: update asked about a skill already deleted"; fi
 printf '%s\n' "$out" | grep -qF "unread-fact old-fact: no installed skill" || fail "gone: update did not name the fact only old-skill read: $out"
+if printf '%s\n' "$out" | grep -qF "unread-fact milestones"; then fail "gone: update named a fact no skill read before: $out"; fi
 if grep -qF "old-skill" "$d/.agents/skills-profile.md" "$d/.agents/skills-lock.json"; then fail "gone: old-skill is still in the profile or the lock"; fi
 own_intact gone "$out"
 
