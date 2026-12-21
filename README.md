@@ -20,7 +20,7 @@ A typical path: install the plugin, start a new repository with the generic skil
 |---|---|
 | `start-task` | Pre-coding gate: fetch the issue, check the HLD → LLD → EARS chain, set up a worktree and branch |
 | `commit` | Stage the task's changes, run the quality gates, write the commit message, commit and push |
-| `commit-and-pr` | `/commit`, then `/pr` |
+| `commit-and-pr` | `/commit`, then `/pr` (`--draft`: the PR as a draft) |
 | `pr` | Open a pull request: title, labels, `Closes #N`, spec coverage, testing checklist |
 | `review-pr` | Code review in an isolated worktree, with severity-ranked findings and AI-ready fix prompts |
 | `fix-pr-findings` | Triage review findings, then fix the chosen ones with sub-agents, one after another |
@@ -28,8 +28,7 @@ A typical path: install the plugin, start a new repository with the generic skil
 | `issue` | Create a GitHub issue that traces up the Arrow of Intent chain |
 | `design-docs` | Write and validate HLD, LLD and EARS specs |
 | `arrow-check` | Validate consistency across HLD, LLDs and EARS specs |
-| `doc-audit` | Quick documentation audit of the current branch — report only |
-| `doc-audit-full` | Full documentation pass: doc comments, guides, Mermaid diagrams, skill files |
+| `doc-audit` | Documentation audit of the current branch, a commit range or the whole repository (`--all`) — a report by default, run by `review-pr` on every round; `--fix` repairs spec tags, design docs, doc comments, guides and Mermaid diagrams, `--fix-skills` the skill files |
 | `coding-master` | Coordinator role for the Claude desktop app: one task session per issue, a context-free reviewer per PR, the owner holds every merge |
 | `managerial` | Phase-manager role: plan a delivery phase, keep its tickets, tracks and progress doc true to GitHub, hand off |
 | `setup-skills` | Bring the skills into a project as its own copy, and keep that copy current (plugin only; never copied into a project) |
@@ -48,7 +47,7 @@ A typical path: install the plugin, start a new repository with the generic skil
 
 ### Invocation gating
 
-Three skills are gated with `disable-model-invocation: true`, so only a person typing the command starts them: `coding-master`, `managerial` and `setup-skills`. Each starts sessions, edits tickets, closes issues or writes many files, and no pipeline relays it. The rest load on their own when the task matches; the ones that push, post or merge guard themselves in their own steps (`pre-merge` runs only on an explicit OK, `review-pr` asks before posting, `fix-pr-findings` stops after triage).
+Three skills are gated with `disable-model-invocation: true`, so only a person typing the command starts them: `coding-master`, `managerial` and `setup-skills`. Each starts sessions, edits tickets, closes issues or writes many files, and no pipeline relays it. The rest load on their own when the task matches; the ones that push, post or merge guard themselves in their own steps (`pre-merge` runs only on an explicit OK, `review-pr` asks before posting, `fix-pr-findings` stops after triage, `doc-audit` reports unless asked to fix).
 
 ## How the skills find a project's facts
 

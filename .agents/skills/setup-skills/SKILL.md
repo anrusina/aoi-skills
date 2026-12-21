@@ -317,6 +317,26 @@ skills are rerendered, so their skill-names rows name it as `/<skill>` only
 when it was kept, and the next `lock` no longer records it. Report each
 `retire` line too.
 
+`update` and `retire` end with an `unread-fact <key>` line for each fact in
+the profile's `facts` that a facts block read before the command and none
+reads after it: one only a retired skill read, or a row upstream dropped. A
+fact no installed skill read to begin with (install works out every fact) is
+never named. The script leaves the profile alone: name each fact and ask
+whether to delete it from the profile (the default) or keep it, for a skill
+the project means to add back.
+
+**A skill merged into another.** Upstream folded `doc-audit-full` into
+`doc-audit`: its fixes are now `/doc-audit --all --fix`, and `/review-pr` runs the
+report. On a copy that still has `doc-audit-full`, its `ask-retire` (or
+`retire`) is expected: say it was merged into `doc-audit`, recommend delete,
+and carry any edits listed there into `doc-audit` by hand. When the profile
+lacks `doc-audit`, offer `add doc-audit`. This skill never writes the
+project's `AGENTS.md`, so search it and `docs/dev/` for the old calls and
+name each line with its replacement for the developer to edit:
+`/doc-audit-full`, with or without `--fix-comments`, `--fix-docs`,
+`--fix-readme` or `--diagrams`, becomes `/doc-audit --all --fix` (it
+covered the whole repository); `/doc-audit --review` becomes `/doc-audit`.
+
 A new upstream skill is offered (`add <skill>`), not added; a new upstream
 asset id is listed, not connected. With no upstream change, `update` still
 rewrites the facts blocks from the profile. If `.claude/skills` is a real
@@ -366,7 +386,9 @@ ${CLAUDE_SKILL_DIR}/scripts/setup.sh lock .agents/skills-profile.md <tmp>/.agent
 differs from the lock), then delete `.agents/skills/<skill>/` (and its link
 in a real `.claude/skills/` folder), take it out of the profile, rerender the
 others (their rows now name it `/aoi-skills:<skill>`) and write the lock. Name each installed skill that
-calls the removed one. Detached: render or delete the skill the same way,
+calls the removed one. Before deleting it, run `setup.sh unread-facts
+.agents/skills-profile.md <skill>`, which names the facts only that skill
+reads, and ask about each, as for a retired skill. Detached: render or delete the skill the same way,
 then edit the skill-names row in every other skill by hand.
 
 The Arrow of Intent is part of every skill; there is no switch for it.
