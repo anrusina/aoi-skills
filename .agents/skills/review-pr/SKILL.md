@@ -27,6 +27,7 @@ allowed-tools:
   - Agent
   - Bash(${CLAUDE_SKILL_DIR}/scripts/review-round.sh *)
   - Bash(${CLAUDE_SKILL_DIR}/../_shared/scripts/review-threads.sh *)
+  - Bash(${CLAUDE_SKILL_DIR}/../_shared/scripts/spec-ids.sh *)
   - Bash(${CLAUDE_SKILL_DIR}/../_shared/scripts/worktree.sh *)
 ---
 
@@ -142,7 +143,8 @@ commands, use them, and tell them to record them in AGENTS.md *Worktree setup*.
 `docs/`, and none falls under a *build-input docs* path, skip the setup, the
 gates and the fixture link. Record each gate in Verification as
 `not run — documentation-only change set`. The review does not shrink:
-step 6 applies the documentation categories in place of the code ones.
+step 6 applies the documentation categories in place of the code ones, and
+the documentation audit (step 6e) runs as on any round.
 
 Otherwise run every *gates* command, in order, in `<wt>`, in check-only mode
 wherever a gate would otherwise rewrite files (the check form of the
@@ -190,7 +192,7 @@ those tests run rather than skip silently; record any skips in Verification.
 6. Analyze across these categories:
 
    - **Ticket conformance** — for each issue fetched in step 5, check the diff against every acceptance criterion; a criterion with no corresponding change is a gap, at least **High** on a `Closes #N` PR. If the LLD/spec the diff implements has itself drifted from the ticket's requirements, flag that too.
-   - **Arrow of Intent** — code changes without an upstream spec or LLD; `@spec` tags pointing to missing specs; tests that implement spec behaviour but carry no `@spec` tag; HLD or LLD not updated to reflect the change
+   - **Arrow of Intent** — code changes without an upstream spec. The checks of `@spec` tags, LLDs and the HLD against the code are the documentation audit's (step 6e)
    - **Correctness** — wrong state transitions, inverted conditions, unhandled null or absent values, off-by-one errors, race conditions in async or concurrent code
    - **Async error handling** — an async operation neither awaited nor given an error path, so its failure vanishes; an awaited call outside any `try`/`catch` (or the language's equivalent) whose failure leaves state half-written (a partial storage write, a state holder stuck in a loading state); a `catch` that swallows the error without logging or surfacing it
    - **Cost on realistic input sizes** — the largest inputs the HLD, the LLDs or `AGENTS.md` describe for the subsystem: nested loops over those inputs, a repeated full scan where a lookup map would do, a per-item database query, allocation inside a render path or another hot loop
@@ -203,7 +205,7 @@ those tests run rather than skip silently; record any skips in Verification.
    - **Component catalog coverage** — only if `AGENTS.md` names a component catalog: screens and reusable components have entries covering their named states, taken from the LLD that documents UI states (`AGENTS.md` or the HLD says which). Pure business-logic LLDs define no UI states, so need no coverage.
    - **Test coverage** — missing edge cases, state transitions not covered, assertions that verify nothing
    - **Test tiers** — only if AGENTS.md's testing section defines tiers: each new test file's tier fits the project's guide for choosing one (a tier guard only checks one exists); a test raised above its file clears the higher bar; a file carries any extra tag `AGENTS.md` requires (e.g. on tests that read git-ignored fixtures). An existing file's tier lowered with no reason in the PR description is **Medium**; a tier that looks wrong for the guide is **Low**.
-   - **Documentation** — for any changed `docs/specs/` or `docs/design/` file, and the whole review on the documentation-only fast path, check the [design-doc rules](../_shared/design-doc-rules.md), that each changed subsystem's LLD still describes its current data flow and component boundaries, that the HLD still names the subsystems the code has, and that Mermaid diagrams in `docs/` match current names in the code. For a changed `.agents/skills/` file, check it against [../_shared/agentskills-best-practices.md](../_shared/agentskills-best-practices.md), its stale-reference checks included.
+   - **Documentation** — the `/doc-audit` report (step 6e), where every documentation check is written. The checks only this skill makes are ticket conformance, Arrow of Intent and step 6c.
 
    **6a. Deep lenses (`--deep` only).** Run these three as parallel sub-agents, each given the PR number, `<head-sha>`, the changed-file list and `<wt>`, and each returning candidate findings with file, line and the evidence behind them:
    - **History** — `git log` and `git blame` of the changed lines: does the change undo an earlier fix, reintroduce a reverted approach, or break an invariant a past commit message explains?
@@ -231,6 +233,23 @@ those tests run rather than skip silently; record any skips in Verification.
 
    **6d. Security review.** Run only when the project has a server, an API or authentication, or handles secrets or untrusted input from a network: `AGENTS.md` says so, or the changed code adds the first such piece. Otherwise, and on the documentation-only fast path, skip it and say so in the summary; on a follow-up round it covers the range only. Run Claude Code's built-in `/security-review` on the PR's changes in `<wt>`, as its own sub-agent in parallel with step 6 where the host allows (otherwise in this session); its candidates go through step 7 like any other. Where `/security-review` isn't available, record it as not run, with the reason. This is the starting point until the project has its own security checks.
 
+   **6e. Documentation audit.** Run on every round, the documentation-only fast path included, and report only:
+   ```
+   /doc-audit --in <wt> <range>
+   ```
+   `<range>` is `origin/<base>...<head-sha>` on a full review (the whole PR against its base) and `<last-sha>..<head-sha>` on a follow-up round, the same scope step 6b gives the other categories. It may run as its own sub-agent in parallel with step 6, given those arguments and returning the report as written.
+
+   Each report item becomes a finding and goes through steps 7 and 8 like any other, at the severity this table sets (one notch higher when the item says why it matters more):
+
+   | Audit item | Severity |
+   |---|---|
+   | A `@spec` tag citing an undefined ID; an EARS ID removed or reused; code with no LLD or HLD coverage | **High** |
+   | A test with no `@spec` tag; a spec with no test; a deprecated spec still cited; any other design-doc rule breach; a README command that no longer exists (**High** for a Quick Start command) | **Medium** |
+   | An LLD or HLD describing a superseded flow (**Medium** when this PR's change made it stale); a stale Mermaid label; a missing `## Telemetry signals` section; a skill-file best-practice breach | **Low** |
+   | An item the table does not name | **Broken** **Medium**; **Stale** and **Missing** **Low** |
+
+   Step 8's list does not change these. A **Note** line is not a finding: mention it in the summary if it matters to the reviewer. The item's file and line anchor the finding, its `→` fix becomes the Suggestion and the Prompt for AI, and a line outside the diff's hunks goes to *Outside the diff* (step 10). An item an open thread already covers is not re-raised (see *Not findings*).
+
    **Not findings.** Drop these before step 7:
    - Anything a gate (formatter, analyzer, linter, guard) reports — it belongs in Verification
    - A rule deliberately silenced in the code (a lint-suppression comment in the syntax the loaded stack asset's *Review checks* names, an exemption marker `AGENTS.md` defines) where the silencing comment gives a reason
@@ -246,7 +265,7 @@ those tests run rather than skip silently; record any skips in Verification.
 
 8. **Classify each finding** — confirmed and unsure alike, by the impact it would have if real:
    - **Critical** — Must fix before merge. Silent failures, broken spec contract, data loss.
-   - **High** — Strong recommendation. Arrow of Intent violations, missing error handling, architecture issues.
+   - **High** — Strong recommendation. Arrow of Intent violations (code changes with no upstream spec; a documentation-audit item takes its severity from step 6e's table), missing error handling, architecture issues.
    - **Medium** — Should address soon. Performance problems on realistic input sizes, incomplete implementations.
    - **Low** — Style, minor readability, small improvements.
 

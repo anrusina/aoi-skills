@@ -1,13 +1,14 @@
 ---
 name: commit-and-pr
-description: "Commit the finished work, push it and open its pull request, by running /commit and then /pr. Use when the work should go up for review in one go: 'commit and open a PR', 'ship this for review', or a coordinator's brief that says to commit the work and open its PR. Not for a commit alone (/commit) or a PR from commits already pushed (/pr). Generic copy: if a project skill named `commit-and-pr` is also listed, use that one instead."
+description: "Commit the finished work, push it and open its pull request, by running /commit and then /pr; --draft opens the PR as a draft. Use when the work should go up for review in one go: 'commit and open a PR', 'ship this for review', or a coordinator's brief that says to commit the work and open its PR. Not for a commit alone (/commit) or a PR from commits already pushed (/pr). Generic copy: if a project skill named `commit-and-pr` is also listed, use that one instead."
 model: haiku
 ---
 
 Thin wrapper: run `/commit` then `/pr` in sequence.
 
-Run it only when the developer asked for it, or a brief this session was
-started with says to run it once the work is done.
+Run it only when the developer asked for it, a brief this session was
+started with says to run it once the work is done, or another skill's step
+runs it (`/doc-audit --fix`, say).
 
 ## Project facts
 
@@ -29,7 +30,7 @@ read its `SKILL.md` beside this skill's folder (`../commit/`, or
 ## invocation
 
 ```
-/commit-and-pr [branch-name] [--squash]
+/commit-and-pr [branch-name] [--squash] [--draft]
 ```
 
 ## steps
@@ -37,4 +38,6 @@ read its `SKILL.md` beside this skill's folder (`../commit/`, or
 1. Run `/commit` (plus `--squash` if it was passed to this skill); it also pushes.
    - If `branch-name` was provided, pass it to `/commit` as the name for the new branch.
 
-2. After `/commit` completes successfully, run `/pr`.
+2. After `/commit` completes successfully, run `/pr` (plus `--draft` if it was
+   passed to this skill). When the branch already has an open PR, `/pr`
+   reports it and opens none.
