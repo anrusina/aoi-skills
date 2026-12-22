@@ -172,7 +172,7 @@ has one right answer.
 | `_shared/scripts/spec-ids.sh` | arrow-check, start-task, pre-merge, pr, doc-audit, review-pr (through doc-audit) | defined EARS IDs (table or line form), duplicates, `@spec` tags, orphans, tags added on a branch; `-C <dir>` runs it in another worktree |
 | `review-round.sh` | review-pr | resolve the PR and decide between a full and a follow-up round |
 | `rebuild.sh`, `ci-run.sh` | pre-merge | the docs-first rebuild, one or more concerns, with its content check (`scripts/test-rebuild.sh` at the repository root checks it); the CI-equivalent run |
-| `setup.sh` | setup-skills | render, lock, plan and apply an update, settle a skill upstream removed, name the profile facts a retired or removed skill alone read; `scripts/test-setup.sh` at the repository root renders a sample profile and checks the facts blocks and `allowed-tools`, and runs updates that retire a skill upstream removed (a throwaway one, and a skill this repository merged into another) and check that only the facts they stop reading are named, so run it after changing `setup.sh` |
+| `setup.sh` | setup-skills | render, lock, plan and apply an update, settle a skill upstream removed, name the profile facts a retired or removed skill alone read; `scripts/test-setup.sh` at the repository root renders a sample profile and checks the facts blocks and `allowed-tools`, checks that stack assets drop their fallback format command when format-fix is set and keep it otherwise (through render, assets, lock and plan) and that a malformed if-none span fails the render, and runs updates that retire a skill upstream removed (a throwaway one, and a skill this repository merged into another) and check that only the facts they stop reading are named, so run it after changing `setup.sh` |
 
 ## Shared files
 
@@ -223,6 +223,13 @@ section adds nothing there.
 
 Assets point at the project's own rule lists and never copy them: "apply every
 rule in AGENTS.md's accessibility section", not a restated list.
+
+A fallback that applies only while a fact is none, such as the usual format
+command, goes in an `<!-- if-none <fact-key> -->…<!-- /if-none -->` span on
+one line. `/setup-skills` keeps the text when the profile's fact is none or
+left out, drops it when the fact is set (a list item left empty goes with
+it), and removes the markers either way, so a project copy names only the
+command the project runs.
 
 ### Ids
 
