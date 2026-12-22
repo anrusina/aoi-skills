@@ -11,8 +11,9 @@
 # Usage: setup.sh [--wrap '<prefix>'] <command> ...
 #   render <profile> <skills> <skill>
 #       write .agents/skills/<skill>/ from <skills>/<skill>/, deleting the old
-#       folder first: the connected assets only, the facts block rendered,
-#       the description's generic sentence removed, allowed-tools adapted.
+#       folder first: the connected assets only, with each if-none span
+#       resolved against the facts, the facts block rendered, the
+#       description's generic sentence removed, allowed-tools adapted.
 #       Also writes .agents/skills/_shared/ (the files every skill reads)
 #       when it is missing; update keeps it current after that
 #   render-file <profile> <skill> <upstream-file> <rel-path>
@@ -52,6 +53,9 @@
 #       nothing is left to decide; otherwise settle each ask-retire, then
 #       run lock. Ends with an unread-fact line per profile fact that a
 #       facts block named before the update and none names after it.
+#       Like lock, it first renders every connected asset of <new> to
+#       nowhere and stops, changing nothing, if a span in one cannot be
+#       resolved.
 #   retire <profile> <skills> <skill> delete|keep
 #       settle an ask-retire: delete removes .agents/skills/<skill>/ and a
 #       .claude/skills/<skill> link of the form install writes; keep moves
@@ -66,9 +70,10 @@
 #       no other installed skill's does (wrapper excepted: it wraps
 #       allowed-tools). Changes nothing.
 #   assets <profile> <skills>
-#       after the profile's assets changed: copy in connected asset files
-#       that are missing, remove unconnected ones (an edited one is listed,
-#       not removed), rewrite each assets/index.md and rerender
+#       after the profile's assets changed: render in connected asset
+#       files that are missing (each if-none span resolved), remove
+#       unconnected ones (an edited one is listed, not removed), rewrite
+#       each assets/index.md and rerender
 #
 # Profile: YAML frontmatter, a small subset. Top-level keys kind (managed or
 # detached), source, ref, skills, kept, assets, wrapped-tools; facts nested
@@ -94,6 +99,14 @@ KINDS="stack field code-comments"   # assets/<kind>/<id>.md, connected per id
 
 # skills_of <profile>: the profile's skills (_shared is never one).
 skills_of() { pget "$1" skills | grep -vx "$SHARED" || true; }
+
+# is_asset <rel>: whether a path inside a skill is a connected-per-id asset,
+# assets/<kind>/<id>.md for a kind in KINDS.
+is_asset() {
+  local k
+  for k in $KINDS; do case "$1" in assets/"$k"/*) return 0 ;; esac; done
+  return 1
+}
 
 # installed_dirs <profile> <skills>: the folders a managed copy tracks, the
 # skills not kept plus _shared.
@@ -350,24 +363,84 @@ wanted() {
   local profile=$1 dir=$2 present f id
   present=$(present_assets "$profile" "$dir")
   (cd "$dir" && find . -type f | sed 's|^\./||' | sort) | while IFS= read -r f; do
-    case "$f" in
-      assets/stack/*|assets/field/*|assets/code-comments/*)
-        id=$(basename "$f" .md)
-        if has_line "$present" "$id"; then echo "$f"; fi ;;
-      assets/index.md) if [ -n "$present" ]; then echo "$f"; fi ;;
-      *) echo "$f" ;;
-    esac
+    if is_asset "$f"; then
+      if has_line "$present" "$(basename "$f" .md)"; then echo "$f"; fi
+    elif [ "$f" = assets/index.md ]; then
+      if [ -n "$present" ]; then echo "$f"; fi
+    else
+      echo "$f"
+    fi
+  done
+}
+
+# render_asset <profile> <asset file>: the asset with each
+# "<!-- if-none <key> -->text<!-- /if-none -->" span (on one line) resolved:
+# text kept when the profile's <key> fact is none or left out, dropped when
+# the fact is set, the markers removed either way. A line a dropped span
+# leaves blank, or a bare "- ", is removed, so a fallback for a set fact
+# never reaches the copy. A span it cannot resolve (no key, a key outside
+# [a-z-], no closer on the line) fails the render, naming file and line.
+render_asset() {
+  local profile=$1 file=$2 keys key value set=
+  keys=$(grep -o '<!-- if-none [a-z-]* -->' "$file" | sed 's/^<!-- if-none //; s/ -->$//' | sort -u || true)
+  for key in $keys; do
+    value=$(pget "$profile" "$key" facts)
+    if [ -n "$value" ] && [ "$value" != none ] && [ "${value#none }" = "$value" ]; then set="$set $key"; fi
+  done
+  awk -v set="$set " '
+    {
+      line = $0; out = ""; changed = 0
+      while ((i = index(line, "<!-- if-none ")) > 0) {
+        rest = substr(line, i + 13); j = index(rest, " -->"); key = substr(rest, 1, j - 1)
+        body = substr(rest, j + 4); k = index(body, "<!-- /if-none -->")
+        if (j == 0 || key !~ /^[a-z-]+$/) bad("an if-none opener needs a key of lower-case letters and dashes, then \" -->\"")
+        if (k == 0) bad("an if-none span needs \"<!-- /if-none -->\" on the same line")
+        out = out substr(line, 1, i - 1)
+        if (index(" " set, " " key " ") == 0) out = out substr(body, 1, k - 1); else changed = 1
+        line = substr(body, k + 17)
+      }
+      out = out line
+      if (changed && out ~ /^[ \t]*(- )?[ \t]*$/) next
+      print out
+    }
+    function bad(why) { print "setup.sh: " FILENAME ":" FNR ": " why > "/dev/stderr"; exit 2 }' "$file"
+}
+
+# check_assets <profile> <skills>: render every connected asset of the
+# installed skills in <skills> to nowhere, so a span render_asset cannot
+# resolve stops a command before it writes anything. Returns 1 on the first
+# failure, after render_asset has named the file and line.
+check_assets() {
+  local profile=$1 skills=$2 s rel
+  for s in $(installed_dirs "$profile" "$skills"); do
+    for rel in $(wanted "$profile" "$skills/$s"); do
+      is_asset "$rel" || continue
+      render_asset "$profile" "$skills/$s/$rel" >/dev/null || return 1
+    done
   done
 }
 
 # render_file <profile> <skill> <upstream file> <rel> [<upstream skill dir>]
 render_file() {
   local profile=$1 skill=$2 file=$3 rel=$4 dir=${5:-${3%/"$4"}}
+  if is_asset "$rel"; then render_asset "$profile" "$file"; return; fi
   case "$rel" in
     SKILL.md) render_skill_md "$profile" "$skill" "$file" "$file" ;;
     assets/index.md) render_index "$profile" "$dir" "$file" ;;
     *) cat "$file" ;;
   esac
+}
+
+# emit <profile> <skill> <upstream skill dir> <rel> <dest>: render one file
+# into <dest> through a temporary file, so a failed render leaves <dest> as
+# it was; keeps the upstream file's executable bit.
+emit() {
+  local profile=$1 skill=$2 dir=$3 rel=$4 dest=$5
+  mkdir -p "$(dirname "$dest")"
+  render_file "$profile" "$skill" "$dir/$rel" "$rel" "$dir" > "$dest.setup-tmp" ||
+    { rm -f "$dest.setup-tmp"; die "could not render $dir/$rel"; }
+  [ ! -x "$dir/$rel" ] || chmod +x "$dest.setup-tmp"
+  mv "$dest.setup-tmp" "$dest"
 }
 
 render_skill() {
@@ -382,9 +455,7 @@ write_dir() {
   local profile=$1 src=$2 name=$3 rel
   rm -rf "${DEST:?}/$name"
   wanted "$profile" "$src" | while IFS= read -r rel; do
-    mkdir -p "$DEST/$name/$(dirname "$rel")"
-    render_file "$profile" "$name" "$src/$rel" "$rel" "$src" > "$DEST/$name/$rel"
-    [ ! -x "$src/$rel" ] || chmod +x "$DEST/$name/$rel"
+    emit "$profile" "$name" "$src" "$rel" "$DEST/$name/$rel"
   done
   echo "rendered $DEST/$name"
 }
@@ -407,6 +478,7 @@ write_lock() {
   local profile=$1 skills=$2 commit=$3 source ref first=1 s rel h kept pending=
   source=$(pget "$profile" source); ref=$(pget "$profile" ref)
   [ -d "$skills" ] || die "no upstream skills folder $skills"
+  check_assets "$profile" "$skills" || exit 1
   # A pending ask-retire (a profile skill, not kept, that <skills> no longer
   # has) keeps its entries until retire settles it, so its edited and added
   # files can still be told apart. Read them before the lock is rewritten.
@@ -598,6 +670,12 @@ update() {
   tmp=$(mktemp -d); conflicts=$(mktemp -d "${TMPDIR:-/tmp}/setup-skills-conflicts-XXXXXX")
   run git -C "$clone" worktree add -q --detach "$tmp/old" "$old" >/dev/null
   run git -C "$clone" worktree add -q --detach "$tmp/new" "$new" >/dev/null
+  drop_trees() {
+    run git -C "$clone" worktree remove --force "$tmp/old"
+    run git -C "$clone" worktree remove --force "$tmp/new"
+    rm -rf "$tmp" "$conflicts"
+  }
+  check_assets "$profile" "$tmp/new/.agents/skills" || { drop_trees; die "nothing was changed"; }
   plan "$profile" "$clone" "$old" "$new" > "$tmp/plan"
   # the facts read before: the installed blocks, plus the old upstream rows
   # of a retired skill whose folder is already gone
@@ -617,9 +695,7 @@ update() {
         retire_files "$s"
         left=1 ;;
       new|write)
-        mkdir -p "$(dirname "$p")"
-        render_file "$profile" "$s" "$tmp/new/$p" "$rel" "$tmp/new/.agents/skills/$s" > "$p"
-        [ ! -x "$tmp/new/$p" ] || chmod +x "$p"
+        emit "$profile" "$s" "$tmp/new/.agents/skills/$s" "$rel" "$p"
         echo "$action $p" ;;
       rerender)
         rerender_one "$profile" "$s" "$tmp/new/$p"; echo "rerender $p" ;;
@@ -649,9 +725,7 @@ update() {
   unread_facts "$profile" "$before" "$(blocks | named_facts)"
   if [ $left -eq 0 ]; then
     write_lock "$profile" "$tmp/new/.agents/skills" "$new"
-    run git -C "$clone" worktree remove --force "$tmp/old"
-    run git -C "$clone" worktree remove --force "$tmp/new"
-    rm -rf "$tmp" "$conflicts"
+    drop_trees
   else
     if grep -q '^ask-retire ' "$tmp/plan"; then
       echo "decisions left: settle each ask-retire with setup.sh retire $profile $tmp/new/.agents/skills <skill> delete|keep, write each chosen file, then run: setup.sh lock $profile $tmp/new/.agents/skills $new"
@@ -671,7 +745,7 @@ assets() {
       [ -f "$f" ] || continue
       id=$(basename "$f" .md); rel=${f#"$skills/$s/"}
       if has_line "$present" "$id"; then
-        [ -e "$DEST/$s/$rel" ] || { mkdir -p "$(dirname "$DEST/$s/$rel")"; cp "$f" "$DEST/$s/$rel"; echo "connect $DEST/$s/$rel"; }
+        [ -e "$DEST/$s/$rel" ] || { emit "$profile" "$s" "$skills/$s" "$rel" "$DEST/$s/$rel"; echo "connect $DEST/$s/$rel"; }
       elif [ -e "$DEST/$s/$rel" ]; then
         h=$(lock_hash "$DEST/$s/$rel")
         if [ -n "$h" ] && [ "$(run git hash-object "$DEST/$s/$rel")" != "$h" ]; then

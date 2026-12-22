@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Checks for .agents/skills/setup-skills/scripts/setup.sh: renders a few
 # skills from this checkout with a sample profile into a temporary project
-# and checks the facts blocks and allowed-tools, then runs updates against
-# a throwaway upstream that removed a skill a managed copy installed, and
+# and checks the facts blocks and allowed-tools and that stack assets drop
+# their fallback format command when the format-fix fact is set, then runs
+# updates against a throwaway upstream that removed a skill a managed copy installed, and
 # against this checkout's own skills from the last commit that still had
 # doc-audit-full, the skill merged into doc-audit, checking the facts no
 # skill reads any more are named. Prints
@@ -56,6 +57,7 @@ fails=0
 fail() { echo "FAIL: $*"; fails=$((fails + 1)); }
 has() { grep -qF -- "$2" "$1" || fail "$3"; }
 hasnt() { if grep -qF -- "$2" "$1"; then fail "$3"; fi; }
+tgit() { git -c user.name=test -c user.email=test@example.com -c commit.gpgsign=false "$@"; }
 
 cd "$proj"
 for s in commit start-task pre-merge; do
@@ -85,6 +87,103 @@ for f in "$commit" "$start" "$pre"; do
   hasnt "$f" "*shared*" "$f: a shared row was left unrendered"
 done
 
+# Stack assets: a fallback format command (an if-none format-fix span) is
+# dropped from a copy whose format-fix fact is set, and kept, markers
+# removed, in one whose fact is none or left out.
+fallbacks=(-e 'dart format .' -e 'usually `.`' -e 'prettier --write .' -e 'prettier --check .' -e 'black' -e 'ruff format' -e 'ruff check --fix')
+for c in set none none-note absent; do
+  d="$proj/format-$c"
+  mkdir -p "$d/.agents"
+  case "$c" in
+    set) fact='  format-fix: dart format lib test' ;;
+    none) fact='  format-fix: none' ;;
+    none-note) fact='  format-fix: none (the format gate writes)' ;;
+    absent) fact='  base: main' ;;
+  esac
+  printf -- '---\nkind: managed\nskills: [commit, review-pr]\nassets: [flutter, node, python]\nfacts:\n%s\n---\n' "$fact" > "$d/.agents/skills-profile.md"
+  (cd "$d" && for s in commit review-pr; do "$setup" render .agents/skills-profile.md "$skills" "$s" >/dev/null; done)
+  for s in commit review-pr; do
+    for id in flutter node python; do
+      f="$d/.agents/skills/$s/assets/stack/$id.md"
+      hasnt "$f" "if-none" "format-$c: $s/$id: an if-none marker reached the copy"
+      if [ "$c" = set ]; then
+        if grep -nF "${fallbacks[@]}" "$f"; then fail "format-$c: $s/$id names a fallback format command"; fi
+        if grep -qxE -- '- ?' "$f"; then fail "format-$c: $s/$id kept an empty list item"; fi
+      else
+        want=$(sed 's/<!-- if-none format-fix -->//g; s/<!-- \/if-none -->//g' "$skills/$s/assets/stack/$id.md")
+        [ "$(cat "$f")" = "$want" ] || fail "format-$c: $s/$id differs from the upstream wording"
+        # pinned here, not read from upstream: an upstream edit that drops
+        # the fallback must fail too
+        case "$s/$id" in
+          commit/flutter) usual='usually `dart format .`' ;;
+          commit/node) usual='usually `prettier --write .`' ;;
+          commit/python) usual='(`ruff format`, `black .`, `ruff check --fix`)' ;;
+          review-pr/flutter) usual='(usually `.`)' ;;
+          review-pr/node) usual='`prettier --check .` (never `--write`), or the check target' ;;
+          review-pr/python) usual='(`black --check`, `ruff format --check`)' ;;
+        esac
+        has "$f" "$usual" "format-$c: $s/$id lost its usual format command"
+      fi
+    done
+  done
+done
+has "$proj/format-set/.agents/skills/review-pr/assets/stack/flutter.md" 'fact names.' "format-set: review-pr/flutter lost the rest of its gate line"
+# the assets command connects an asset the same way
+d="$proj/format-set"; a=.agents/skills/commit/assets/stack/flutter.md
+(cd "$d" && rm .agents/skills/commit/assets/stack/node.md && "$setup" assets .agents/skills-profile.md "$skills" >/dev/null)
+if grep -nF "${fallbacks[@]}" "$d/.agents/skills/commit/assets/stack/node.md"; then fail "format-set: assets connected node with its fallback format command"; fi
+
+# lock and plan see the rendered asset, not the upstream file: its lock hash
+# is the file on disk, and an unedited copy plans it as write, never keep or
+# merge, so upstream changes still reach it.
+up3="$proj/upstream-format"
+mkdir -p "$up3/.agents"
+cp -R "$skills" "$up3/.agents/skills"
+git -C "$up3" init -q; git -C "$up3" add -A
+tgit -C "$up3" commit -q -m up
+c3=$(git -C "$up3" rev-parse HEAD)
+(cd "$d" && "$setup" lock .agents/skills-profile.md "$up3/.agents/skills" "$c3" >/dev/null)
+locked=$(sed -n "s|^    \"$a\": \"\([0-9a-f]*\)\",\{0,1\}\$|\1|p" "$d/.agents/skills-lock.json")
+[ -n "$locked" ] && [ "$locked" = "$(git hash-object "$d/$a")" ] || fail "format-set: the lock hash of $a is not the rendered file's"
+out=$(cd "$d" && "$setup" plan .agents/skills-profile.md "$up3" "$c3" "$c3") || fail "format-set: plan failed: $out"
+printf '%s\n' "$out" | grep -qxF "write $a" || fail "format-set: plan does not write the unedited $a: $(printf '%s\n' "$out" | grep -F "$a")"
+
+# An if-none span the renderer cannot resolve fails the render, naming the
+# file and line, instead of leaving the marker in the copy.
+bad="$proj/bad-span"
+mkdir -p "$bad/up/commit/assets/stack" "$bad/proj/.agents"
+cp "$skills/commit/SKILL.md" "$bad/up/commit/SKILL.md"
+cp "$proj/format-set/.agents/skills-profile.md" "$bad/proj/.agents/skills-profile.md"
+for span in '- <!-- if-none format-fix -->unclosed' '- <!-- if-none format_fix -->bad key<!-- /if-none -->' '- <!-- if-none format-fix no closer'; do
+  printf '# Flutter\n\n## Quality gates\n\n%s\n' "$span" > "$bad/up/commit/assets/stack/flutter.md"
+  if out=$(cd "$bad/proj" && "$setup" render .agents/skills-profile.md "$bad/up" commit 2>&1); then
+    fail "bad-span: render accepted '$span'"
+  else
+    printf '%s\n' "$out" | grep -qF "flutter.md:5:" || fail "bad-span: the error for '$span' does not name the file and line: $out"
+  fi
+  [ ! -e "$bad/proj/.agents/skills/commit/assets/stack/flutter.md" ] || fail "bad-span: a half-rendered asset was left for '$span'"
+done
+
+# update and lock to an upstream whose stack asset has a span the renderer
+# cannot resolve stop before writing: the installed asset, the lock and the
+# clone's worktrees are as they were.
+cp -R "$up3" "$proj/upstream-bad"
+printf -- '- <!-- if-none format-fix -->unclosed\n' >> "$proj/upstream-bad/.agents/skills/commit/assets/stack/flutter.md"
+tgit -C "$proj/upstream-bad" commit -qam bad
+cbad=$(git -C "$proj/upstream-bad" rev-parse HEAD)
+before_asset=$(git hash-object "$d/$a"); before_lock=$(git hash-object "$d/.agents/skills-lock.json")
+if out=$(cd "$d" && "$setup" update .agents/skills-profile.md "$proj/upstream-bad" "$c3" "$cbad" 2>&1); then
+  fail "format-set: update accepted an unresolvable span"
+else
+  printf '%s\n' "$out" | grep -qF "commit/assets/stack/flutter.md" || fail "format-set: update's error does not name the asset: $out"
+fi
+if out=$(cd "$d" && "$setup" lock .agents/skills-profile.md "$proj/upstream-bad/.agents/skills" "$cbad" 2>&1); then
+  fail "format-set: lock accepted an unresolvable span"
+fi
+[ "$(git hash-object "$d/$a")" = "$before_asset" ] || fail "format-set: a failed update changed the installed asset"
+[ "$(git hash-object "$d/.agents/skills-lock.json")" = "$before_lock" ] || fail "format-set: a failed update or lock changed the lock"
+[ "$(git -C "$proj/upstream-bad" worktree list | wc -l)" -eq 1 ] || fail "format-set: a failed update left upstream worktrees"
+
 # update retires a skill that /setup-skills installed and upstream removed.
 # A throwaway upstream: <old> has commit and old-skill, <new> drops old-skill.
 up="$proj/upstream"
@@ -98,7 +197,7 @@ chmod +x "$up/.agents/skills/old-skill/scripts/old.sh"
 awk '/^<!-- facts:end -->$/ { print "| old fact | the fact only old-skill reads |" } { print }' \
   "$up/.agents/skills/old-skill/SKILL.md" > "$up/old-skill.md"
 mv "$up/old-skill.md" "$up/.agents/skills/old-skill/SKILL.md"
-ug() { git -C "$up" -c user.name=test -c user.email=test@example.com -c commit.gpgsign=false "$@"; }
+ug() { tgit -C "$up" "$@"; }
 ug init -q; ug add -A; ug commit -q -m old; old=$(ug rev-parse HEAD)
 ug rm -rq .agents/skills/old-skill; ug commit -q -m new; new=$(ug rev-parse HEAD)
 ug checkout -q "$old"
@@ -229,7 +328,7 @@ else
   up2="$proj/upstream-merged"
   mkdir -p "$up2"
   git -C "$root" archive "$last" .agents/skills | tar -x -C "$up2"
-  ug2() { git -C "$up2" -c user.name=test -c user.email=test@example.com -c commit.gpgsign=false "$@"; }
+  ug2() { tgit -C "$up2" "$@"; }
   ug2 init -q; ug2 add -A; ug2 commit -q -m old; old2=$(ug2 rev-parse HEAD)
   rm -rf "$up2/.agents/skills"; cp -R "$skills" "$up2/.agents/skills"
   ug2 add -A; ug2 commit -q -m new; new2=$(ug2 rev-parse HEAD)
