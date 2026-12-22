@@ -1,6 +1,6 @@
 ---
 name: pr
-description: "Open a pull request from the current branch's pushed commits: writes the title and a body with what changed, the issue links (Closes, or Ref when an acceptance criterion is unmet), the specs it implements and a testing checklist, then adds existing labels and assigns it; --draft opens it as a draft. Use when commits are pushed and need a PR: 'open a PR', 'raise a pull request', or the second half of /commit-and-pr. Not for committing (/commit) or reviewing a PR (/review-pr). Generic copy: if a project skill named `pr` is also listed, use that one instead."
+description: "Open a pull request from the current branch's pushed commits: writes the title and a body with a plain-language what-and-why, what changed, the issue links (Closes, or Ref when an acceptance criterion is unmet), the specs it implements and a testing checklist, then adds existing labels and assigns it; --draft opens it as a draft. Use when commits are pushed and need a PR: 'open a PR', 'raise a pull request', or the second half of /commit-and-pr. Not for committing (/commit) or reviewing a PR (/review-pr). Generic copy: if a project skill named `pr` is also listed, use that one instead."
 model: haiku
 allowed-tools:
   - Bash(git diff *)
@@ -66,7 +66,7 @@ Check for a PR body template:
 ```bash
 cat .github/pull_request_template.md 2>/dev/null
 ```
-If the file exists and has content, use it as the PR body template in step 7 instead of the default format.
+If the file exists and has content, use it as the PR body template in step 7 instead of the default format, with step 2.5's section above it.
 
 ## create PR
 
@@ -79,7 +79,15 @@ If the file exists and has content, use it as the PR body template in step 7 ins
 
 2. **Title:** single commit → use the commit subject verbatim (it already carries `[#N] type:`). Multiple commits → synthesize the theme with format `[#N] type: <theme>` where N and type come from the branch name (`feature-42/...` → `[#42]`, branch prefix `feature` → `feat`). If commits reference multiple issues, list all: `[#12][#13] feat: ...`. Max 72 chars.
 
-3. **`## What changed:`** group by concern — not one bullet per commit:
+2.5. **`## What did we do and Why do we need it?`** the first section of the body, above everything else. A few sentences, in plain words, for a reader who doesn't know the product or the code: what this PR makes possible or fixes, then why it was needed (the problem someone hit, or what it blocked). Write it from the linked issues' problem statements and the commits; name no files, functions or commands, and don't preview *What changed*, which says how. For example:
+
+   > We let a customer save more than one delivery address. Why do we need it? People who send orders both to home and to work had to retype an address each time, and a mistyped one sent parcels to the wrong place. Saved addresses make the second address one tap away.
+
+   If the commits and issues don't say why, ask the developer once before writing it.
+
+   With a PR template (setup), put this section first, above the template's own sections, unless the template already has a section for it, which it then fills.
+
+3. **`## What changed:`** how the PR does it, grouped by concern — not one bullet per commit:
 
    | Emoji | Meaning | Emoji | Meaning |
    |---|---|---|---|

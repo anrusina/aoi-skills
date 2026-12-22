@@ -9,7 +9,7 @@ H2 sections are named after the steps that apply them:
 | *Unique identifiers* | phase 1a step 4, beside the EARS spec ID check |
 | *Rebuild* | phase 2: which bucket a file goes in (passed to `rebuild.sh` as `--to-docs` or `--to-impl`), commit message rules |
 | *Summary* | phase 5: extra summary rows |
-| *Worktree cleanup* | phase 5: notes on removing the worktree |
+| *Worktree cleanup* | phase 7: notes on removing the worktree |
 
 | Kind | Id | Applies when | Provides here |
 |---|---|---|---|

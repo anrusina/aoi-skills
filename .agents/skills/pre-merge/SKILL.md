@@ -1,6 +1,6 @@
 ---
 name: pre-merge
-description: "The last step before merging a pull request: classifies every review item, blocks on anything still fixable or unanswered, rebases onto the latest default branch, keeps EARS IDs unique, runs the gates and the project's pre-merge checks, rebuilds the history as docs then code, files follow-up issues, posts one summary comment for the addressed threads, and merges after asking. Runs only on the developer's explicit OK for that PR, given here or relayed quoting their words ('/pre-merge [PR]', 'merge PR 12'), never because a PR looks ready. Not for fixing findings (/fix-pr-findings) or reviewing (/review-pr). Generic copy: if a project skill named `pre-merge` is also listed, use that one instead."
+description: "The last step before merging a pull request: classifies every review item, blocks on anything still fixable or unanswered, rebases onto the latest default branch, keeps EARS IDs unique, runs the gates and the project's pre-merge checks, rebuilds the history as docs then code, files follow-up issues, posts one summary comment for the addressed threads, merges after asking, then posts manual test steps and the expected result on each issue the merge closed. Runs only on the developer's explicit OK for that PR, given here or relayed quoting their words ('/pre-merge [PR]', 'merge PR 12'), never because a PR looks ready. Not for fixing findings (/fix-pr-findings) or reviewing (/review-pr). Generic copy: if a project skill named `pre-merge` is also listed, use that one instead."
 allowed-tools:
   - Bash(${CLAUDE_SKILL_DIR}/../_shared/scripts/review-threads.sh *)
   - Bash(${CLAUDE_SKILL_DIR}/../_shared/scripts/spec-ids.sh *)
@@ -382,7 +382,53 @@ the reference skipped the run. Then ask:
 > Rebase and Merge PR #<N> into `<base>` now? (yes / no)
 
 On **yes**: `gh pr merge <N> --rebase --match-head-commit <pushed-sha>`.
-Then, when this ran in a linked worktree, remove it and its branch:
+Then phase 6 posts the test notes, and phase 7 cleans up the worktree.
+
+On **no**: "When ready: `gh pr merge <N> --rebase --match-head-commit <pushed-sha>`, then post the test notes as phase 6 says and clean up as phase 7 says". Phases 6 and 7 do not run.
+
+## phase 6 — post a test note on each issue the merge closed
+
+Only once the PR is fully merged into `<base>`, and before phase 7 removes
+the worktree `gh` reads the repository from:
+
+```bash
+gh pr view <N> --json state,baseRefName,closingIssuesReferences \
+  --jq 'select(.state == "MERGED" and .baseRefName == "<base>") | .closingIssuesReferences[]
+        | "\(.repository.owner.login)/\(.repository.name) \(.number)"'
+```
+
+Each line is `<owner>/<name> <number>`. Write notes only for lines whose
+`<owner>/<name>` is `<repo>`. An issue in another repository gets no note:
+name it to the developer, since `gh issue comment <number>` would post on
+this repository's issue of that number.
+
+If the command fails, report its error and write the notes as drafts for the
+developer to post; never read a failure as nothing to post. If it succeeds
+and prints nothing (not merged into `<base>`, or it closed no issue), skip
+this phase.
+
+For each issue it prints, write a note from
+[assets/test-note.md](assets/test-note.md), using the issue's *Done when*
+items, the PR body (its what and why, and *Testing*) and the merged diff
+(`gh pr diff <N>`): each step names the command, screen or input, and
+*Expected* says what the reader sees when the fix works, not only that a test
+passes. Post each note without asking:
+
+```bash
+gh issue comment <issue> --body-file - <<'NOTE_EOF'
+<the test note for this issue>
+NOTE_EOF
+```
+
+Then show the developer every note in full, under its issue and the comment
+URL `gh` printed, with how to take one back:
+`gh api -X DELETE repos/{owner}/{repo}/issues/comments/<id>` (the number after
+`#issuecomment-` in the URL). A note that fails to post is shown as a draft,
+for the developer to post by hand.
+
+## phase 7 — clean up the worktree
+
+After phase 6, when this ran in a linked worktree, remove it and its branch:
 
 ```bash
 ${CLAUDE_SKILL_DIR}/../_shared/scripts/worktree.sh --wrap '<wrapper>' remove-merged <N> <base>
@@ -391,7 +437,5 @@ ${CLAUDE_SKILL_DIR}/../_shared/scripts/worktree.sh --wrap '<wrapper>' remove-mer
 It removes nothing unless the PR shows `MERGED` and this is a linked
 worktree, and stops if git refuses (uncommitted changes). Apply each loaded
 asset's *Worktree cleanup* section.
-
-On **no**: "When ready: `gh pr merge <N> --rebase --match-head-commit <pushed-sha>`".
 
 No reply or issue body carries AI attribution.
