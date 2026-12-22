@@ -21,10 +21,10 @@ A typical path: install the plugin, start a new repository with the generic skil
 | `start-task` | Pre-coding gate: fetch the issue, check the HLD → LLD → EARS chain, set up a worktree and branch |
 | `commit` | Stage the task's changes, run the quality gates, write the commit message, commit and push |
 | `commit-and-pr` | `/commit`, then `/pr` (`--draft`: the PR as a draft) |
-| `pr` | Open a pull request: title, labels, `Closes #N`, spec coverage, testing checklist |
+| `pr` | Open a pull request: title, a plain-language what and why, labels, `Closes #N`, spec coverage, testing checklist |
 | `review-pr` | Code review in an isolated worktree, with severity-ranked findings and AI-ready fix prompts |
 | `fix-pr-findings` | Triage review findings, then fix the chosen ones with sub-agents, one after another |
-| `pre-merge` | Classify review threads, rebase, check EARS IDs are unique, run pre-merge checks, rebuild history as docs then implementation, file follow-ups, merge on an explicit OK |
+| `pre-merge` | Classify review threads, rebase, check EARS IDs are unique, run pre-merge checks, rebuild history as docs then implementation, file follow-ups, merge on an explicit OK, then post manual test steps on each issue it closes |
 | `issue` | Create a GitHub issue that traces up the Arrow of Intent chain |
 | `design-docs` | Write and validate HLD, LLD and EARS specs |
 | `arrow-check` | Validate consistency across HLD, LLDs and EARS specs |
