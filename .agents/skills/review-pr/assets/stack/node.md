@@ -6,7 +6,7 @@ The *Setup* and *Re-run* sections of [../../../_shared/assets/stack/node.md](../
 
 ## Gates
 
-- Formatter in check mode: `prettier --check .` (never `--write`), or the check target AGENTS.md names.
+- Formatter in check mode: <!-- if-none format-fix -->`prettier --check .` (never `--write`), or <!-- /if-none -->the check target AGENTS.md names.
 
 ## Review checks
 

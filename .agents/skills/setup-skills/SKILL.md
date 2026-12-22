@@ -186,7 +186,8 @@ remove the clone, and stop.
    ```bash
    ${CLAUDE_SKILL_DIR}/scripts/setup.sh render <profile> <tmp>/.agents/skills <skill>
    ```
-   It keeps only the connected assets, renders the facts block (the
+   It keeps only the connected assets, with each if-none span resolved
+   against the facts (the anatomy's *Assets*), renders the facts block (the
    anatomy's *Project form*), removes the "Generic copy" sentence, and adds
    the project's commands and wrapped tools to `allowed-tools`. The first
    render also writes `.agents/skills/_shared/`, the files the skills share

@@ -6,7 +6,7 @@ Never staged: `.venv*/` and `venv/` (every local virtual environment), `__pycach
 
 ## Quality gates
 
-- Format fix: the formatter's write mode, when the gate runs it in check mode (`ruff format`, `black .`, `ruff check --fix`).
+- <!-- if-none format-fix -->Format fix: the formatter's write mode, when the gate runs it in check mode (`ruff format`, `black .`, `ruff check --fix`).<!-- /if-none -->
 - Suppression forms, never added on your own initiative: `# noqa`, `# type: ignore`, `# pragma: no cover`, a rule or path added to an ignore list in `pyproject.toml` / `setup.cfg`, a warning filter that hides a build warning.
 
 ## Dependency registry

@@ -6,7 +6,7 @@ The *Setup* and *Re-run* sections of [../../../_shared/assets/stack/python.md](.
 
 ## Gates
 
-- Do not assume a formatter, linter or test runner: run only what the *gates* fact names. Where a formatter is among them, use its check mode (`black --check`, `ruff format --check`).
+- Do not assume a formatter, linter or test runner: run only what the *gates* fact names. Where a formatter is among them, use its check mode<!-- if-none format-fix --> (`black --check`, `ruff format --check`)<!-- /if-none -->.
 
 ## Review checks
 
